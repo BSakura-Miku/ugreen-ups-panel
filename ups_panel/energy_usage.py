@@ -22,9 +22,14 @@ from .power import finite_number
 TZ = timezone(timedelta(hours=8))
 MAX_GAP_SEC = 5
 FRESH_SEC = 10
+HIGH_COVERAGE_MIN_RATIO = 0.995
 MAX_PENDING_BUCKETS = 4096
 STATE_TABLE = 'energy_usage_state'
 HOUR_TABLE = 'energy_usage_hours'
+COMPARISON_FIELDS = frozenset({
+    'profile', 'revision', 'coefficients', 'calibration_schema', 'ac_voltage_nominal_v',
+    'source', 'device', 'decoder_version', 'formula_version', 'ac_model',
+})
 
 
 def _json(value):
@@ -143,6 +148,27 @@ def _basis(view):
 def _empty():
     return {'schema': 1, 'commit_id': None, 'last_ts': None, 'tracking_started_at': None,
             'last_recorded_at': None, 'anchor': None, 'reason': None, 'dropped_intervals': 0}
+
+
+def comparison_basis_ids(rows):
+    """Group supply modes only for comparison; stored integration identities stay intact."""
+    identities = {}
+    fields = COMPARISON_FIELDS | {'kind', 'mode'}
+    for row in rows:
+        raw = row['basis_id']
+        if raw in identities:
+            continue
+        basis = row['basis']
+        mode = basis.get('mode') if isinstance(basis, dict) else None
+        kind = 'battery_zero' if mode == 'battery' else 'ac_estimate'
+        if (mode in ('online', 'charging', 'battery') and basis.get('kind') == kind
+                and basis.keys() == fields):
+            identity = {key: basis[key] for key in COMPARISON_FIELDS}
+            identities[raw] = 'context:' + hashlib.sha256(_json(identity).encode('utf-8')).hexdigest()
+        else:
+            # Old or unrecognized provenance retains its original identity.
+            identities[raw] = 'stored:' + raw
+    return set(identities.values())
 
 
 def _merge(old, new):
@@ -381,7 +407,8 @@ class EnergyUsage:
         average = amount * (3600 / covered) if covered else None
         return {'estimate_kwh': amount / 1000 if covered else None, 'covered_sec': covered,
                 'expected_sec': expected, 'coverage_ratio': covered / expected if expected > 0 else None,
-                'average_power_w': average if finite_number(average) else None, 'basis_count': len(bases)}
+                'average_power_w': average if finite_number(average) else None, 'basis_count': len(bases),
+                'comparison_basis_count': len(comparison_basis_ids(rows))}
 
     @classmethod
     def _day_summary(cls, day, rows, now, current_date):
@@ -390,7 +417,8 @@ class EnergyUsage:
         covered = summary['covered_sec']
         status = ('future' if day > current_date else 'no_data' if not covered else
                   'today' if day == current_date else 'complete' if expected - covered <= MAX_GAP_SEC else 'partial')
-        return {'date': day.isoformat(), 'status': status, **summary}
+        high_coverage = day < current_date and covered >= 86400 * HIGH_COVERAGE_MIN_RATIO
+        return {'date': day.isoformat(), 'status': status, 'high_coverage': high_coverage, **summary}
 
     def _metadata(self, now, overlap):
         if not _timestamp(now):
@@ -431,9 +459,13 @@ class EnergyUsage:
             overlap = overlap or today_overlap
         total = self._totals(rows, sum(day['expected_sec'] for day in days))
         complete = [day for day in days if day['status'] == 'complete']
+        high_coverage = [day for day in days if day['high_coverage']]
         summary = {key: value for key, value in total.items() if key != 'average_power_w'}
         summary.update(complete_days=len(complete),
                        complete_day_average_kwh=(sum(day['estimate_kwh'] for day in complete) / len(complete)) if complete else None,
+                       high_coverage_days=len(high_coverage),
+                       high_coverage_day_average_kwh=(sum(day['estimate_kwh'] for day in high_coverage) / len(high_coverage)) if high_coverage else None,
+                       high_coverage_min_ratio=HIGH_COVERAGE_MIN_RATIO,
                        recorded_days=sum(day['covered_sec'] > 0 for day in days))
         return {**self._metadata(now, overlap), 'month': month, 'today': copy.deepcopy(today),
                 'summary': summary, 'days': days}

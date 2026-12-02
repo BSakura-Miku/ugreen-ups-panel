@@ -400,8 +400,10 @@ def rollback():
     save_state(rescue, preserve_host_config=state.get('preserve_host_config') is True)
     recovered = False
     try:
+        print('{"stage":"rolling_back"}', flush=True)
         restored = restore_state(backup)
         if restored['active']:
+            print('{"stage":"validating"}', flush=True)
             calibration_path, calibration_profile = environment_config(CONFIGS['env'])
             validate_fresh(time.time(), expected_build=source_build(previous), calibration_path=calibration_path,
                            calibration_profile=calibration_profile,
@@ -412,7 +414,9 @@ def rollback():
             restore_state(rescue)
             recovered = True
         except BaseException as rescue_error:
+            print('{"outcome":"recovery_failed"}', flush=True)
             raise RuntimeError(f'Rollback and recovery failed. Recovery files retained at {rescue}: {rescue_error}') from rollback_error
+        print('{"outcome":"restored"}', flush=True)
         raise
     finally:
         if recovered:

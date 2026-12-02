@@ -7,6 +7,7 @@ import type { AssistantSuggestion, CalibrationDraft, CoefficientKey } from './ca
 import { suggestVoltage } from './calibrationSampler';
 import CalibrationAssistant, { VoltageSelector } from './CalibrationAssistant';
 import { calibrationCanSave, calibrationEditRevision, calibrationLabel, calibrationReadinessMessage, parseCalibrationState, usableCalibrationConfig } from './calibrationState';
+import { startVisiblePolling } from './readPolling';
 
 const fields = [
   { key: 'base_gain', label: '交流基底', range: '大于 0，且不超过 10' },
@@ -63,25 +64,22 @@ export default function CalibrationSettings({ live, liveFresh, liveAge }: { live
 
   useEffect(() => {
     lifetime.current = new AbortController();
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function update() {
+    const stopPolling = startVisiblePolling(async signal => {
       const version = requestVersion.current;
       try {
         if (busyRef.current) return;
-        const next = await requestCalibration(lifetime.current.signal);
-        if (!stopped && version === requestVersion.current) {
+        const next = await requestCalibration(signal);
+        if (!signal.aborted && version === requestVersion.current) {
           setData(next); setPollError(''); setReceivedAt(performance.now());
           // Polling updates the live report, never a form the user is editing.
           if (!initialized.current) { setDraft(createStateDraft(next)); initialized.current = true; }
         }
       } catch (error) {
-        if (!stopped && version === requestVersion.current) setPollError(error instanceof Error ? error.message : '读取配置失败，将自动重试。');
-      } finally { if (!stopped) timer = setTimeout(update, 2000); }
-    }
-    update();
+        if (!signal.aborted && version === requestVersion.current) setPollError(error instanceof Error ? error.message : '读取配置失败，将自动重试。');
+      }
+    }, () => 2000);
     const tick = setInterval(() => setClock(performance.now()), 1000);
-    return () => { stopped = true; lifetime.current.abort(); clearTimeout(timer); clearInterval(tick); };
+    return () => { stopPolling(); lifetime.current.abort(); clearInterval(tick); };
   }, []);
 
   const supportsV2 = !!data?.supported_config_schemas?.includes(2);

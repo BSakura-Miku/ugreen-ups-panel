@@ -10,11 +10,13 @@ from fastapi.testclient import TestClient
 from ups_panel.energy_usage import _start
 from ups_panel.storage import Store
 from ups_panel import timeline
+from ups_panel.usage_analysis import monthly_history
 
 
-def hour(db, start, wh=100, coverage=3600, basis='one'):
+def hour(db, start, wh=100, coverage=3600, basis='one', provenance=None):
     db.execute('INSERT INTO energy_usage_hours VALUES(?,?,?,?,?,?,?,?)',
-               (start, basis, json.dumps({'profile': None, 'revision': None, 'source': 'replay', 'ac_model': None}), wh, coverage, start, start + coverage, max(1, int(coverage / 2))))
+               (start, basis, json.dumps(provenance or {'profile': None, 'revision': None, 'source': 'replay', 'ac_model': None}),
+                wh, coverage, start, start + coverage, max(1, int(coverage / 2))))
 
 
 def test_comparison_uses_complete_matching_hours_and_never_scales_partial_bucket(tmp_path):
@@ -35,6 +37,55 @@ def test_comparison_uses_complete_matching_hours_and_never_scales_partial_bucket
     with store.connect() as db:
         db.execute('UPDATE energy_usage_hours SET covered_sec=100 WHERE hour_start=?', (today - 86400,))
     assert store.usage_analysis(now=today + 4500)['comparisons'][0]['delta_kwh'] is None
+
+
+def test_mode_segments_share_one_comparison_basis_without_rewriting_ledger(tmp_path):
+    store = Store(tmp_path / 'history.sqlite')
+    today = _start(date(2026, 12, 2))
+    basis = {'profile': 'custom', 'revision': 'a' * 64, 'source': 'usbmon', 'device': {'serial': 'SYNTHETIC'},
+             'decoder_version': 4, 'formula_version': 2, 'ac_model': 'test',
+             'coefficients': {'base_gain': 1}, 'calibration_schema': 2, 'ac_voltage_nominal_v': 19}
+    with store.connect() as db:
+        hour(db, today - 86400, basis='online', provenance={**basis, 'mode': 'online', 'kind': 'ac_estimate'})
+        hour(db, today - 86400 + 3600, basis='charging', provenance={**basis, 'mode': 'charging', 'kind': 'ac_estimate'})
+        hour(db, today, basis='online', provenance={**basis, 'mode': 'online', 'kind': 'ac_estimate'})
+        hour(db, today + 3600, wh=0, basis='battery', provenance={**basis, 'mode': 'battery', 'kind': 'battery_zero'})
+        original = list(db.execute('SELECT * FROM energy_usage_hours'))
+    result = store.usage_analysis(now=today + 7200)['comparisons'][0]
+    assert result['reason'] is None and result['change_percent'] == pytest.approx(-50)
+    assert result['current']['basis_count'] == 2
+    assert result['current']['comparison_basis_count'] == 1
+    with store.connect() as db:
+        assert list(db.execute('SELECT * FROM energy_usage_hours')) == original
+        db.execute("UPDATE energy_usage_hours SET basis=? WHERE basis_id='battery'",
+                   (json.dumps({**basis, 'device': {'serial': 'SECOND'}, 'mode': 'battery', 'kind': 'battery_zero'}),))
+    assert store.usage_analysis(now=today + 7200)['comparisons'][0]['reason'] == 'basis_changed'
+
+
+def test_monthly_history_uses_beijing_month_boundary_and_existing_tariff_rules(tmp_path):
+    store = Store(tmp_path / 'history.sqlite')
+    now = _start(date(2026, 12, 1)) + 1800
+    with store.connect() as db:
+        hour(db, _start(date(2025, 12, 31)), wh=99999)
+        hour(db, _start(date(2026, 2, 15)), wh=300)
+        hour(db, _start(date(2026, 2, 16)), wh=900)
+        hour(db, _start(date(2026, 2, 17)), wh=1000)
+        hour(db, _start(date(2026, 11, 30)) + 23 * 3600, wh=0)
+        hour(db, _start(date(2026, 12, 1)), wh=500, coverage=900)
+    tariffs = [{'effective_date': '2026-02-16', 'rate': .5, 'currency': 'CNY'},
+               {'effective_date': '2026-02-17', 'rate': 2, 'currency': 'USD'}]
+    store.replace_tariffs({'expected': [], 'tariffs': tariffs}, now=now)
+    with store.connect() as db:
+        result = monthly_history(store.energy_usage, db, now)
+    assert result['current_month'] == '2026-12'
+    assert [month['month'] for month in result['months']] == [f'2026-{month:02}' for month in range(1, 13)]
+    jan, feb, *_, nov, dec = result['months']
+    assert jan['estimate_kwh'] is None and jan['coverage_ratio'] == 0 and jan['cost_totals'] == {}
+    assert feb['unpriced_kwh'] == .3 and feb['cost_totals'] == {'CNY': .45, 'USD': 2}
+    assert feb['estimate_kwh'] == 2.2 and feb['coverage_ratio'] == 3 / (28 * 24)
+    assert nov['estimate_kwh'] == 0 and nov['cost_totals'] == {'USD': 0}
+    assert dec['estimate_kwh'] == .5 and dec['covered_sec'] == 900 and dec['expected_sec'] == 1800
+    assert dec['coverage_ratio'] == .5 and dec['cost_totals'] == {'USD': 1}
 
 
 def test_effective_tariffs_preserve_history_split_currencies_and_report_unpriced_records(tmp_path):
@@ -98,6 +149,8 @@ def test_settings_http_rejects_cross_origin_and_overlarge_bodies(tmp_path):
         assert client.post(route, content=' ' * 4097, headers={'X-UPS-Settings':'1','Content-Type':'application/json'}).status_code == 413
         assert client.post(route, json=body, headers={'X-UPS-Settings':'1'}).status_code == 200
         assert client.get('/api/energy-usage/analysis?month=2026-09').status_code == 200
+        history = client.get('/api/energy-usage/monthly-history').json()
+        assert history['months'][-1]['month'] == history['current_month']
         replacement = {'expected': client.get('/api/energy-usage/analysis').json()['tariffs'], 'tariffs': []}
         assert client.put(route, json=replacement).status_code == 403
         assert client.put(route, json=replacement, headers={'X-UPS-Settings':'1', 'Origin':'https://evil.invalid'}).status_code == 403

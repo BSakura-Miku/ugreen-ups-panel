@@ -82,6 +82,8 @@ def test_failed_reset_commit_restores_original_reference_and_archives_nothing(tm
     with store.connect() as db:
         archive = json.loads(db.execute('SELECT payload FROM battery_capacity_epochs').fetchone()[0])
         assert archive['baseline'] == before['baseline']
+        public = store.battery_capacity.archives(db, 1, 0)['records'][0]
+        assert public['baseline'] == {key: before['baseline'][key] for key in ('end_ts', 'estimate_wh', 'avg_power_w')}
     with pytest.raises(ValueError, match='reference_changed'):
         store.reset_capacity_reference(item, before['epoch']['id'])
 
@@ -152,6 +154,27 @@ def test_get_is_read_only_and_successful_reset_is_persistent(api):
     assert new != old
     assert Store(store.path).capacity_reference(view(time.time()))['epoch']['id'] == new
     assert post(client, old).status_code == 409
+
+
+def test_archives_endpoint_lists_persisted_epochs_without_device_identity(api):
+    client, store, _ = api
+    assert client.get('/api/battery-capacity/archives').json() == {'schema': 1, 'records': [], 'next_offset': None}
+    current = client.get('/api/battery-capacity').json()['epoch']
+    for _ in range(2):
+        result = post(client, current['id'])
+        assert result.status_code == 200
+        current = result.json()['epoch']
+    before = copy.deepcopy(store.battery_capacity.__dict__)
+    response = client.get('/api/battery-capacity/archives?limit=1')
+    assert response.status_code == 200 and response.headers['cache-control'] == 'no-store'
+    first = response.json()
+    second = client.get(f"/api/battery-capacity/archives?limit=1&offset={first['next_offset']}").json()
+    assert len(first['records']) == len(second['records']) == 1
+    assert first['records'][0]['id'] != second['records'][0]['id']
+    assert first['records'][0]['id'] != current['id'] and second['records'][0]['id'] != current['id']
+    assert second['next_offset'] is None
+    assert set(first['records'][0]) == {'id', 'activated_at', 'archived_at', 'baseline', 'comparison'}
+    assert store.battery_capacity.__dict__ == before
 
 
 @pytest.mark.parametrize('headers', [

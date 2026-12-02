@@ -159,7 +159,8 @@ def test_passive_observation_is_bounded_and_never_exports_unrelated_payload(envi
             self.closed = False
             self.reads = 0
 
-        def read(self, timeout):
+        def read(self, timeout, *, device):
+            assert device == 2
             environment.clock.sleep(timeout)
             self.reads += 1
             return packet(environment.clock.time(), device=9 if self.reads == 1 else 2)

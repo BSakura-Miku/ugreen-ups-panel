@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from ups_panel.app import create_app
-from ups_panel.battery_sessions import BatterySessions, STATE_KEY
+from ups_panel.battery_sessions import BatterySessions, SessionCursorError, STATE_KEY
 from ups_panel.collector import atomic_json
 from ups_panel.storage import DAY, Store
 
@@ -83,6 +83,50 @@ def test_missing_observation_breaks_continuity_and_does_not_invent_a_second_star
     assert result['summary']['confirmed_starts'] == 1
     assert result['summary']['incomplete_count'] == 2
     assert result['summary']['observed_duration_sec'] == 4
+
+
+def test_low_battery_group_preserves_fragments_and_respects_observed_external_power(db):
+    db.execute('CREATE TABLE events (timestamp REAL, detail TEXT)')
+    sessions = BatterySessions(db)
+    for item in (view(98, 'online'), view(100, soc=95), view(102, soc=13),
+                 view(122, soc=12), view(124, soc=11), {'fresh': False, 'sample': None},
+                 view(134, soc=10), {'fresh': False, 'sample': None}):
+        sessions.ingest(item)
+    commit(sessions, db)
+
+    raw = history(sessions, db, 135)
+    grouped = sessions.history(db, 1, 1, 135, True, grouped=True)
+    assert grouped['records'] == raw['records']
+    assert grouped['summary'] == raw['summary']
+    assert grouped['summary']['confirmed_starts'] == 1
+    assert grouped['summary']['observed_duration_sec'] == 4
+    assert grouped['latest_confirmed_start'] == 100
+    assert grouped['total_groups'] == 1 and grouped['next_cursor'] is None
+    assert grouped['groups'][0]['gap_sec'] == 30
+    assert [part['observed_duration_sec'] for part in grouped['groups'][0]['records']] == [2, 2, 0]
+
+    db.execute("INSERT INTO events VALUES (110, 'online:charging')")
+    separate = sessions.history(db, 1, 20, 135, True, grouped=True)
+    assert separate['total_groups'] == 3 and separate['summary'] == raw['summary']
+
+
+def test_grouped_history_cursor_keeps_equal_times_and_range_stable_across_pages(db):
+    db.execute('CREATE TABLE events (timestamp REAL, detail TEXT)')
+    sessions = BatterySessions(db)
+    db.executemany('INSERT INTO battery_sessions VALUES(?,?,?,?,?,?,?,?,?)', [
+        (f'{index:032x}', 100, 102, 100, 99, 97, True, 'external', 1) for index in range(510)
+    ])
+    first = sessions.history(db, 1, 500, 135, True, grouped=True)
+    db.execute('INSERT INTO battery_sessions VALUES(?,?,?,?,?,?,?,?,?)', ('f' * 32, 140, 143, 142, 99, 96, True, 'external', 2))
+    older = sessions.history(db, 1, 500, 150, True, grouped=True, cursor=first['next_cursor'])
+    assert first['requested_end'] == older['requested_end'] == 135
+    assert first['total_groups'] == older['total_groups'] == 510
+    assert len(first['groups']) == 500 and len(older['groups']) == 10
+    ids = [row['id'] for row in first['groups'] + older['groups']]
+    assert ids == [f'{index:032x}' for index in reversed(range(510))]
+    assert older['next_cursor'] is None
+    with pytest.raises(SessionCursorError):
+        sessions.history(db, 2, 500, 150, True, grouped=True, cursor=first['next_cursor'])
 
 
 @pytest.mark.parametrize('timestamp', [True, '104', -1, float('nan'), float('inf')])

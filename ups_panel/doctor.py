@@ -160,6 +160,11 @@ def safe_capture(value):
         raw = raw if isinstance(raw, dict) else {}
         result[section] = {key: raw[key] if type(raw.get(key)) is int and 0 <= raw[key] <= COUNTER_MAX else 0
                            for key in CAPTURE_COUNTERS}
+    queued, delay = value.get('queued'), value.get('last_report_delay_sec')
+    if type(queued) is int and 0 <= queued <= 4294967295:
+        result['queued'] = queued
+    if finite(delay) and abs(delay) <= 1e12:
+        result['last_report_delay_sec'] = delay
     return result
 
 
@@ -204,7 +209,7 @@ def passive_observation(device, seconds):
         reader = Reader(device['bus'])
         deadline = started + seconds
         while time.monotonic() < deadline and events < 12000:
-            packet = reader.read(min(.5, max(0, deadline - time.monotonic())))
+            packet = reader.read(min(.5, max(0, deadline - time.monotonic())), device=device['device'])
             if not packet:
                 continue
             events += 1

@@ -8,6 +8,8 @@ export type EnergyDaySummary = {
   coverage_ratio: number | null;
   average_power_w: number | null;
   basis_count: number;
+  comparison_basis_count?: number;
+  high_coverage?: boolean;
 };
 export type EnergyMonthSummary = {
   estimate_kwh: number | null;
@@ -18,6 +20,10 @@ export type EnergyMonthSummary = {
   complete_day_average_kwh: number | null;
   recorded_days: number;
   basis_count: number;
+  comparison_basis_count?: number;
+  high_coverage_days?: number;
+  high_coverage_day_average_kwh?: number | null;
+  high_coverage_min_ratio?: number;
 };
 export type EnergyHour = {
   hour: number;
@@ -29,6 +35,17 @@ export type EnergyHour = {
   coverage_ratio: number | null;
   average_power_w: number | null;
   basis_count: number;
+  comparison_basis_count?: number;
+};
+export type EnergyMonthlyHistory = {
+  schema: 1;
+  generated_at: number;
+  timezone: 'Asia/Shanghai';
+  current_month: string;
+  months: {
+    month: string; estimate_kwh: number | null; covered_sec: number; expected_sec: number;
+    coverage_ratio: number | null; cost_totals: Record<string, number>; unpriced_kwh: number;
+  }[];
 };
 type EnergyMetadata = {
   schema: 1;
@@ -130,12 +147,15 @@ export function energyCalendarFocus(date: string, key: string, month: string, cu
 function validInterval(value: Record<string, unknown>): boolean {
   if (!nonnegative(value.covered_sec) || !nonnegative(value.expected_sec) || value.covered_sec > value.expected_sec + .01
     || !nullableNumber(value.estimate_kwh) || !count(value.basis_count)
+    || (value.comparison_basis_count !== undefined && (!count(value.comparison_basis_count) || value.comparison_basis_count > value.basis_count))
     || !(value.coverage_ratio === null || nonnegative(value.coverage_ratio) && value.coverage_ratio <= 1)) return false;
   return value.covered_sec === 0 ? value.estimate_kwh === null : nonnegative(value.estimate_kwh);
 }
 
 function validDay(value: unknown, currentDate: string): value is EnergyDaySummary {
   if (!object(value) || !validEnergyDate(value.date) || !validInterval(value) || !nullableNumber(value.average_power_w)) return false;
+  if (value.high_coverage !== undefined && (typeof value.high_coverage !== 'boolean'
+    || (value.high_coverage && (value.date >= currentDate || !nonnegative(value.coverage_ratio) || value.coverage_ratio === 0)))) return false;
   if (value.date > currentDate) return value.status === 'future' && value.covered_sec === 0 && value.expected_sec === 0;
   if (value.status === 'no_data') return value.covered_sec === 0 && value.average_power_w === null;
   if (!nonnegative(value.average_power_w) || value.covered_sec === 0) return false;
@@ -162,11 +182,33 @@ export function parseEnergyUsageMonth(value: unknown): EnergyUsageMonth | null {
     || !(value.summary.complete_days === 0 ? value.summary.complete_day_average_kwh === null : nonnegative(value.summary.complete_day_average_kwh))
     || !Array.isArray(value.days) || value.days.length !== energyMonthDays(value.month)) return null;
   const dates = new Set<string>();
+  let highCoverageDays = 0;
   for (const day of value.days) {
     if (!validDay(day, value.current_date) || day.date.slice(0, 7) !== value.month || dates.has(day.date)) return null;
     dates.add(day.date);
+    highCoverageDays += Number(day.high_coverage === true);
+  }
+  if (value.summary.high_coverage_days !== undefined) {
+    const minimum = value.summary.high_coverage_min_ratio;
+    if (value.summary.high_coverage_days !== highCoverageDays || !nonnegative(minimum) || minimum === 0 || minimum > 1
+      || value.days.some((day: EnergyDaySummary) => day.high_coverage === true && (day.coverage_ratio ?? 0) < minimum)
+      || !(highCoverageDays === 0 ? value.summary.high_coverage_day_average_kwh === null : nonnegative(value.summary.high_coverage_day_average_kwh))) return null;
   }
   return value as EnergyUsageMonth;
+}
+
+export function parseEnergyMonthlyHistory(value: unknown): EnergyMonthlyHistory | null {
+  if (!object(value) || value.schema !== 1 || value.timezone !== 'Asia/Shanghai' || !energyFinite(value.generated_at)
+    || !validEnergyMonth(value.current_month) || !Array.isArray(value.months) || value.months.length < 1 || value.months.length > 12) return null;
+  for (const [index, month] of value.months.entries()) {
+    if (!object(month) || month.month !== shiftEnergyMonth(value.current_month, index - value.months.length + 1)
+      || !nonnegative(month.covered_sec) || !nonnegative(month.expected_sec) || month.covered_sec > month.expected_sec + .01
+      || !nullableNumber(month.coverage_ratio) || Number(month.coverage_ratio) > 1
+      || !(month.covered_sec > 0 ? nonnegative(month.estimate_kwh) : month.estimate_kwh === null)
+      || !nonnegative(month.unpriced_kwh) || !object(month.cost_totals)
+      || !Object.entries(month.cost_totals).every(([currency, amount]) => /^[A-Z]{3}$/.test(currency) && nonnegative(amount))) return null;
+  }
+  return value as EnergyMonthlyHistory;
 }
 
 export function parseEnergyUsageDay(value: unknown): EnergyUsageDay | null {
@@ -225,6 +267,7 @@ export function energyTimestamp(value: unknown, timezone = 'Asia/Shanghai'): str
 export function energyDayState(day: EnergyDaySummary | null | undefined, currentDate: string): string {
   if (!day) return '暂无记录';
   if (day.date === currentDate) return day.status === 'no_data' ? '今天 · 暂无记录' : '今天 · 截至当前';
+  if (day.high_coverage && day.coverage_ratio !== 1) return '高覆盖记录';
   return ({ future: '尚未到来', no_data: '暂无记录', partial: '部分记录', complete: '完整记录', today: '截至当前' } as const)[day.status];
 }
 
@@ -271,9 +314,13 @@ export async function readEnergyUsageMonth(month: string | null, signal: AbortSi
   return report;
 }
 
-export async function readEnergyUsageDay(date: string, signal: AbortSignal): Promise<EnergyUsageDay> {
-  if (!validEnergyDate(date)) throw new Error('invalid_energy_date');
-  const report = await readEnergyReport(`/api/energy-usage/day?date=${date}`, signal, parseEnergyUsageDay);
-  if (report.date !== date) throw new Error('energy_date_mismatch');
+export async function readEnergyUsageDay(date: string | null, signal: AbortSignal): Promise<EnergyUsageDay> {
+  if (date !== null && !validEnergyDate(date)) throw new Error('invalid_energy_date');
+  const report = await readEnergyReport(`/api/energy-usage/day${date ? `?date=${date}` : ''}`, signal, parseEnergyUsageDay);
+  if (report.date !== (date ?? report.current_date)) throw new Error('energy_date_mismatch');
   return report;
+}
+
+export function readEnergyMonthlyHistory(signal: AbortSignal): Promise<EnergyMonthlyHistory> {
+  return readEnergyReport('/api/energy-usage/monthly-history', signal, parseEnergyMonthlyHistory);
 }

@@ -1,11 +1,17 @@
 """Observed battery-use sessions, independent of polling-time state events."""
+from bisect import bisect_right
 import json
+import re
 from uuid import uuid4
 
 from .power import finite_number
 from .battery_energy import BatteryEnergy, calibration_rejected, context_changed, evidence, render as render_energy
 
 MAX_GAP_SEC = 10
+MAX_GROUP_GAP_SEC = 30
+MAX_GROUP_SEGMENTS = 3
+LOW_SOC_GROUP_LIMIT = 15
+MAX_GROUP_SOC_DROP = 4
 STATE_KEY = 'battery_sessions_state'
 FIELDS = ('id', 'start_ts', 'end_ts', 'last_ts', 'start_soc', 'end_soc',
           'start_known', 'end_reason', 'sample_count')
@@ -14,6 +20,61 @@ FIELDS = ('id', 'start_ts', 'end_ts', 'last_ts', 'start_soc', 'end_soc',
 def soc(sample):
     value = sample.get('soc')
     return value if finite_number(value) and 0 <= value <= 100 else None
+
+
+class SessionCursorError(ValueError):
+    """The continuation does not identify a valid page of this time range."""
+
+
+def _parse_cursor(cursor, days, now):
+    try:
+        cursor_days, cutoff, before, identity = cursor.split(':')
+        cutoff, before = float(cutoff), float(before)
+        if (cursor_days != str(days) or not 0 <= before <= cutoff <= now
+                or not re.fullmatch(r'[0-9a-f]{32}', identity)):
+            raise ValueError
+    except ValueError:
+        raise SessionCursorError('电池供电记录的分页已失效，请返回最新记录。') from None
+    return cutoff, (before, identity)
+
+
+def _record_key(record):
+    return record['start_ts'], record['id']
+
+
+def _compatible_identity(older, newer, energies):
+    previous = (energies.get(older['id']) or {}).get('identity') or {}
+    current = (energies.get(newer['id']) or {}).get('identity') or {}
+    return not context_changed(previous, current)
+
+
+def _can_group(older, newer, external_times, energies):
+    if older['end_reason'] not in ('gap', 'offline') or newer['start_known']:
+        return False
+    gap = newer['start_ts'] - older['last_ts']
+    if not 0 < gap <= MAX_GROUP_GAP_SEC:
+        return False
+    end, start = older['end_soc'], newer['start_soc']
+    if not (finite_number(end) and finite_number(start)
+            and 0 <= start <= end <= LOW_SOC_GROUP_LIMIT and end - start <= MAX_GROUP_SOC_DROP):
+        return False
+    next_external = bisect_right(external_times, older['last_ts'])
+    return (next_external == len(external_times) or external_times[next_external] > newer['start_ts']) and _compatible_identity(
+        older, newer, energies)
+
+
+def _display_groups(records, external_times, energies):
+    """Group likely low-battery tails for display without rewriting any fragment."""
+    groups = []
+    for record in reversed(records):
+        group = groups[-1] if groups else None
+        if (group and group['records'][0]['start_known'] and len(group['records']) < MAX_GROUP_SEGMENTS
+                and _can_group(group['records'][-1], record, external_times, energies)):
+            group['gap_sec'] += record['start_ts'] - group['records'][-1]['last_ts']
+            group['records'].append(record)
+        else:
+            groups.append({'id': record['id'], 'records': [record], 'gap_sec': 0})
+    return list(reversed(groups))
 
 
 class BatterySessions:
@@ -128,7 +189,12 @@ class BatterySessions:
                       AND COALESCE(end_ts,last_ts) < ?''', (now - 365 * 86400,))
         BatteryEnergy.prune(db)
 
-    def history(self, db, days, limit, now, capture_fresh):
+    def history(self, db, days, limit, now, capture_fresh, *, grouped=False, cursor=None):
+        before = None
+        if cursor is not None:
+            if not grouped:
+                raise SessionCursorError('分页需要启用供电记录分组。')
+            now, before = _parse_cursor(cursor, days, now)
         start = now - days * 86400
         rows = db.execute('''SELECT * FROM battery_sessions
                              WHERE COALESCE(end_ts,last_ts)>=? AND start_ts<=?''', (start, now))
@@ -169,8 +235,25 @@ class BatterySessions:
             result.append(item)
         if summary['soc_drop_pp'] is not None:
             summary['soc_drop_pp'] = round(summary['soc_drop_pp'], 4)
-        result.sort(key=lambda item: item['start_ts'], reverse=True)
-        return {'schema': 1, 'requested_start': start, 'requested_end': now,
-                'recording_since': self.state['recording_since'], 'capture_fresh': bool(capture_fresh),
-                'summary': summary, 'records': result[:limit], 'total_records': len(result),
-                'has_more': len(result) > limit}
+        result.sort(key=_record_key, reverse=True)
+        response = {'schema': 1, 'requested_start': start, 'requested_end': now,
+                    'recording_since': self.state['recording_since'], 'capture_fresh': bool(capture_fresh),
+                    'summary': summary, 'records': result[:limit], 'total_records': len(result),
+                    'has_more': len(result) > limit}
+        if not grouped:
+            return response
+        external_times = [row[0] for row in db.execute('''SELECT timestamp FROM events
+            WHERE timestamp BETWEEN ? AND ? AND detail IN ('online:online', 'online:charging')
+            ORDER BY timestamp''', (start - MAX_GROUP_GAP_SEC, now))]
+        groups = _display_groups(result, external_times, energies)
+        available = groups if before is None else [group for group in groups if _record_key(group['records'][0]) < before]
+        page = available[:limit]
+        next_cursor = None
+        if len(available) > limit:
+            stamp, identity = _record_key(page[-1]['records'][0])
+            next_cursor = f'{days}:{now!r}:{stamp!r}:{identity}'
+        response.update(groups=page, total_groups=len(groups), has_more=next_cursor is not None, next_cursor=next_cursor,
+                        latest_confirmed_start=next((item['start_ts'] for item in result
+                                                     if item['start_known'] and item['start_ts'] >= start), None),
+                        records=[item for group in page for item in reversed(group['records'])])
+        return response

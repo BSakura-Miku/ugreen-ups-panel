@@ -1,6 +1,7 @@
 """Passive collector with atomic snapshot publishing and optional read-only NUT lookup."""
 import argparse
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import os
@@ -19,7 +20,7 @@ from .protocol import parse_frame
 from .calibration import CalibrationError, PROFILES, SUPPORTED_CONFIG_SCHEMAS, default_config, load_config
 from .config_target import config_file_state, target_identity
 from .power import CALIBRATION_PROFILES, PowerEstimator
-from .usbmon import Reader, classify_event, decode_event, discover
+from .usbmon import Reader, classify_event, decode_accepted_event, discover, event_timestamp
 
 LOG = logging.getLogger('collector')
 NUT_UPSC = '/usr/bin/upsc'
@@ -37,7 +38,7 @@ NUT_ALLOWED = frozenset({
 CAPTURE_COUNTERS = (
     'target_events', 'not_completion', 'not_interrupt_in', 'invalid_status',
     'missing_payload', 'invalid_length', 'invalid_report_id', 'accepted_reports',
-    'invalid_sample', 'stale_sample',
+    'invalid_sample', 'stale_sample', 'unrelated_events',
 )
 COUNTER_MAX = 2147483647
 
@@ -141,6 +142,7 @@ class CaptureDiagnostics:
         self.buckets = deque(maxlen=self.window_sec)
         self.last_target_seen_at = None
         self.last_valid_sample_at = None
+        self.last_report_delay_sec = None
 
     def _prune(self, mono):
         while self.buckets and self.buckets[0][0] <= int(mono) - self.window_sec:
@@ -159,11 +161,16 @@ class CaptureDiagnostics:
 
     def observe(self, header, payload, bus, device):
         reason = classify_event(header, payload, bus, device)
-        if reason in ('unrelated', 'invalid_header'):
+        if reason == 'unrelated':
+            self.count('unrelated_events')
+            return reason
+        if reason == 'invalid_header':
             return reason
         self.last_target_seen_at = time.time()
         self.count('target_events')
         self.count('accepted_reports' if reason == 'accepted' else reason)
+        if reason == 'accepted':
+            self.last_report_delay_sec = round(self.last_target_seen_at - event_timestamp(header), 3)
         return reason
 
     def valid_sample(self, timestamp):
@@ -198,6 +205,7 @@ class CaptureDiagnostics:
                 'window_started_at': max(self.started_at, now - self.window_sec),
                 'last_target_seen_at': self.last_target_seen_at,
                 'last_valid_sample_at': self.last_valid_sample_at,
+                'last_report_delay_sec': self.last_report_delay_sec,
                 'counters': dict(self.counters), 'recent_counters': recent}
 
 
@@ -241,6 +249,12 @@ def nut_snapshot(target, device=None):
         return unavailable('query_timeout')
     except (OSError, UnicodeError):
         return unavailable('query_unavailable')
+
+
+def timed_nut_snapshot(target, device):
+    started = time.monotonic()
+    result = nut_snapshot(target, device)
+    return result, round(time.monotonic() - started, 3)
 
 
 class CalibrationState:
@@ -312,33 +326,90 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
                 'usb': usb_metadata(None, 'replay' if replay else 'not_found')}
     calibration = CalibrationState(calibration_config, calibration_profile)
     frame_count = rejected = dropped = 0
-    next_discovery = next_publish = next_nut = next_replay = next_calibration_check = 0
+    next_discovery = next_publish = next_sample_publish = next_retry = 0
+    next_nut = next_replay = next_calibration_check = next_stats = next_write_warning = 0
+    queue_depth = None
+    sample_pending = False
+    write_failed = False
     nut_data = {'available': False}
+    nut_seconds = None
+    nut_timeouts = nut_generation = query_generation = 0
+    nut_future = None
     error = None
     fixtures = [bytes.fromhex(line) for line in Path(replay).read_text().splitlines() if line.strip()] if replay else []
     if replay and not fixtures:
         raise ValueError('Replay fixture contains no reports')
     if duration < 0:
         raise ValueError('Duration must be non-negative')
+    nut_worker = None if replay else ThreadPoolExecutor(max_workers=1, thread_name_prefix='nut-query')
 
     def publish():
-        nonlocal dropped, next_publish
-        if reader:
-            _, lost = reader.stats()
-            dropped = min(COUNTER_MAX, dropped + lost)
-        atomic_json(output, {'schema': 1, 'source': 'replay' if replay else 'usbmon',
-            'heartbeat': time.time(), 'device': device, 'sample': latest, 'nut': nut_data,
-            'collector': metadata,
-            'calibration': calibration.snapshot(),
-            'diagnostics': {'frames': frame_count, 'rejected': rejected, 'dropped': dropped,
-                            'uptime_sec': round(time.monotonic() - started), 'error': error,
-                            'capture': capture.snapshot(available=reader is not None, replay=bool(replay))}})
-        next_publish = time.monotonic() + 2
+        nonlocal dropped, queue_depth, next_stats, next_publish, next_sample_publish, next_retry
+        nonlocal next_write_warning, write_failed, sample_pending
+        mono = time.monotonic()
+        if mono < next_retry:
+            return
+        if reader and mono >= next_stats:
+            next_stats = mono + 2
+            try:
+                queue_depth, lost = reader.stats()
+            except OSError:
+                queue_depth = None  # Queue diagnostics are optional. Keep reading reports.
+            else:
+                dropped = min(COUNTER_MAX, dropped + lost)
+        try:
+            atomic_json(output, {'schema': 1, 'source': 'replay' if replay else 'usbmon',
+                'heartbeat': time.time(), 'device': device, 'sample': latest, 'nut': nut_data,
+                'collector': metadata, 'calibration': calibration.snapshot(),
+                'diagnostics': {'frames': frame_count, 'rejected': rejected, 'dropped': dropped,
+                                'uptime_sec': round(mono - started), 'error': error,
+                                'nut_query': {'duration_sec': nut_seconds, 'timeouts': nut_timeouts} if not replay else None,
+                                'capture': {**capture.snapshot(available=reader is not None, replay=bool(replay)),
+                                            'queued': queue_depth if reader is not None else None}}})
+        except OSError as exc:
+            next_retry = mono + 1
+            write_failed = True
+            if mono >= next_write_warning:
+                LOG.warning('Snapshot write failed; will retry: %s', exc)
+                next_write_warning = mono + 30
+        else:
+            if write_failed:
+                LOG.info('Snapshot publishing recovered')
+            write_failed = False
+            next_retry = next_write_warning = 0
+            sample_pending = False
+            next_publish = mono + 2
+            next_sample_publish = mono + .25
 
-    def refresh_calibration(force=False):
+    def clear_nut(reason):
+        nonlocal nut_generation, nut_data, nut_seconds, next_nut
+        nut_generation += 1
+        nut_data = {'available': False, 'association': {'status': 'unverified', 'reason': reason}}
+        nut_seconds = None
+        next_nut = 0
+
+    def poll_nut(now):
+        nonlocal nut_future, nut_data, next_nut, query_generation, nut_seconds, nut_timeouts
+        if nut_future is not None and nut_future.done():
+            completed, nut_future = nut_future, None
+            try:
+                result, elapsed = completed.result()
+            except Exception as exc:
+                LOG.warning('NUT background query failed: %s', exc)
+                result, elapsed = {'available': False, 'error_code': 'query_unavailable'}, None
+            if result.get('error_code') == 'query_timeout':
+                nut_timeouts = min(COUNTER_MAX, nut_timeouts + 1)
+            if query_generation == nut_generation:
+                nut_data, nut_seconds = result, elapsed
+        if nut_future is None and now >= next_nut:
+            query_generation = nut_generation
+            nut_future = nut_worker.submit(timed_nut_snapshot, nut, dict(device) if device else None)
+            next_nut = now + 30
+
+    def refresh_calibration():
         nonlocal latest, next_calibration_check
         checked_at = time.monotonic()
-        if not force and checked_at < next_calibration_check:
+        if checked_at < next_calibration_check:
             return
         next_calibration_check = checked_at + 1
         previous_error = calibration.error
@@ -346,7 +417,7 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
         if changed:
             latest = None
         if changed or previous_error != calibration.error:
-            # Publish the cleared sample immediately, before a blocking USB/NUT read.
+            # Publish the cleared sample before waiting for another USB report.
             publish()
 
     try:
@@ -363,8 +434,7 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
                         latest = None
                         calibration.reset_estimator()
                         capture = CaptureDiagnostics()
-                        nut_data = {**nut_data, 'association': {'status': 'unverified', 'reason': 'device_unavailable'}}
-                        next_nut = 0
+                        clear_nut('device_unavailable')
                         raise
                     except OSError:
                         metadata['usb'] = usb_metadata(None, 'unavailable')
@@ -372,20 +442,21 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
                         latest = None
                         calibration.reset_estimator()
                         capture = CaptureDiagnostics()
-                        nut_data = {**nut_data, 'association': {'status': 'unverified', 'reason': 'device_unavailable'}}
-                        next_nut = 0
+                        clear_nut('device_unavailable')
                         raise
                     metadata['usb'] = usb_metadata(found, 'found' if found else 'not_found')
                     if found != device:
                         if reader:
                             reader.close()
                         reader = None
+                        queue_depth = None
+                        next_stats = 0
                         calibration.reset_estimator()
                         capture = CaptureDiagnostics()
                         device = found
                         latest = None
-                        nut_data = {**nut_data, 'association': {'status': 'unverified', 'reason': 'device_changed'}}
-                        next_nut = 0
+                        clear_nut('device_changed')
+                        next_publish = 0
                     if device and not reader:
                         reader = Reader(device['bus'])
                         error = None
@@ -400,10 +471,10 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
                     else:
                         time.sleep(.1)
                 elif reader:
-                    packet = reader.read(.5)
+                    packet = reader.read(.5, device=device['device'])
                     if packet:
                         if capture.observe(*packet, device['bus'], device['device']) == 'accepted':
-                            event = decode_event(*packet, device['bus'], device['device'])
+                            event = decode_accepted_event(*packet)
                 else:
                     time.sleep(.5)
                 # Recheck after blocking reads, including a change made during a read.
@@ -416,20 +487,17 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
                             raise ValueError('USB event timestamp is stale')
                         sample = parse_frame(**event)
                         latest = calibration.update(sample)
+                        sample_pending = True
                         capture.valid_sample(sample['timestamp'])
                         frame_count = min(COUNTER_MAX, frame_count + 1)
                         error = None
                     except ValueError:
                         capture.count(rejected_reason)
                         rejected = min(COUNTER_MAX, rejected + 1)
-                if now >= next_nut and not replay:
-                    # This lookup may block for two seconds. Check immediately before
-                    # it, then again afterwards, without polling for every USB event.
-                    refresh_calibration(force=True)
-                    nut_data = nut_snapshot(nut, device)
-                    next_nut = now + 30
-                    refresh_calibration()
-                if time.monotonic() >= next_publish:
+                now = time.monotonic()
+                if nut_worker:
+                    poll_nut(now)
+                if now >= next_publish or write_failed or (sample_pending and now >= next_sample_publish):
                     publish()
             except (OSError, RuntimeError) as exc:
                 error = bounded_text(str(exc), 256)
@@ -437,12 +505,19 @@ def run(output, serial='', duration=0, replay=None, nut='ups0@localhost', calibr
                 if reader:
                     reader.close()
                 reader = None
+                queue_depth = None
+                next_stats = 0
+                latest = None
+                capture.last_valid_sample_at = None
+                calibration.reset_estimator()
+                next_discovery = time.monotonic() + 2
                 publish()
-                refresh_calibration(force=True)
                 time.sleep(2)
     finally:
         if reader:
             reader.close()
+        if nut_worker:
+            nut_worker.shutdown(wait=True)
         LOG.info('Stopped; frames=%s rejected=%s dropped=%s', frame_count, rejected, dropped)
 
 

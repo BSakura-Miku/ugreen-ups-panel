@@ -258,6 +258,13 @@ export type DiagnosticView = {
     pollonly: boolean | null;
     counters: Record<string, number>;
     association: 'matched' | 'different' | 'unverified';
+    timing?: {
+      usbmon_queued: number | null;
+      usbmon_dropped: number | null;
+      last_report_delay_sec: number | null;
+      nut_duration_sec: number | null;
+      nut_timeouts: number | null;
+    };
   };
   system: {
     available: boolean;

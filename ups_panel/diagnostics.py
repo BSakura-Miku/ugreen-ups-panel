@@ -135,7 +135,9 @@ def diagnostic_view(view, observation, *, storage_ready=False, storage_error=Non
     usb = mapping(collector.get('usb'))
     nut = mapping(view.get('nut'))
     sample = mapping(view.get('sample'))
-    capture = mapping(mapping(view.get('diagnostics')).get('capture'))
+    diagnostics = mapping(view.get('diagnostics'))
+    capture = mapping(diagnostics.get('capture'))
+    nut_query = mapping(diagnostics.get('nut_query'))
     system = system_view(view, now)
     query_age = age(nut.get('timestamp'), now)
     usb_age = age(sample.get('timestamp'), now)
@@ -214,7 +216,14 @@ def diagnostic_view(view, observation, *, storage_ready=False, storage_error=Non
     counters = {key: value for key, value in raw_counters.items()
                 if key in {'target_events', 'not_completion', 'not_interrupt_in', 'invalid_status',
                            'missing_payload', 'invalid_length', 'invalid_report_id', 'accepted_reports',
-                           'invalid_sample', 'stale_sample'} and type(value) is int and 0 <= value <= 2147483647}
+                           'invalid_sample', 'stale_sample', 'unrelated_events'} and type(value) is int and 0 <= value <= 2147483647}
+    capture_timing = {
+        'usbmon_queued': number(capture.get('queued'), 0, 4294967295),
+        'usbmon_dropped': number(diagnostics.get('dropped'), 0, 2147483647),
+        'last_report_delay_sec': number(capture.get('last_report_delay_sec'), -1e12, 1e12),
+        'nut_duration_sec': number(nut_query.get('duration_sec')),
+        'nut_timeouts': number(nut_query.get('timeouts'), 0, 2147483647),
+    }
     values = system['values']
     return {
         'schema': 1, 'generated_at': now, 'capture_fresh': fresh,
@@ -224,7 +233,8 @@ def diagnostic_view(view, observation, *, storage_ready=False, storage_error=Non
                      'usb_device_version': text(usb.get('bcd_device'), 32),
                      'decoder_version': number(sample.get('decoder_version'), 1, 10000)},
         'connection': {'checks': checks, 'usb_age_sec': usb_age, 'nut_query_age_sec': query_age,
-                       'pollonly': pollonly, 'counters': counters, 'association': association},
+                       'pollonly': pollonly, 'counters': counters, 'association': association,
+                       'timing': capture_timing},
         'system': system, 'observation': observation,
         'calibration_readiness': safe_readiness,
         'storage': {'ready': bool(storage_ready and not storage_error),

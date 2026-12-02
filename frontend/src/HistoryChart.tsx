@@ -127,7 +127,7 @@ export default function HistoryChart({ history, metric, unit }: { history: Histo
     instance.current.setOption({
       backgroundColor: 'transparent', useUTC: daily,
       tooltip: {
-        trigger: 'axis', renderMode: 'richText', backgroundColor: light ? '#ffffff' : '#22262b', borderColor: '#3b4744',
+        trigger: 'axis', renderMode: 'richText', backgroundColor: light ? '#ffffff' : '#22262b', borderColor: light ? '#d1dbe2' : '#3b4744',
         textStyle: { color: light ? '#202830' : '#eef3ed', fontSize: 12, lineHeight: 18 }, confine: true,
         formatter: (raw: unknown) => historyTooltip(raw, history, unit),
       },
@@ -136,7 +136,7 @@ export default function HistoryChart({ history, metric, unit }: { history: Histo
       xAxis: {
         type: 'time', min: isNumber(history.requested_start) ? history.requested_start * 1000 : undefined,
         max: isNumber(history.requested_end) ? history.requested_end * 1000 : undefined,
-        axisLine: { lineStyle: { color: '#343e3a' } },
+        axisLine: { lineStyle: { color: light ? '#a7b6bf' : '#343e3a' } },
         axisLabel: {
           color: light ? '#52616f' : '#a5b2ab', hideOverlap: true, fontSize: 12,
           ...(daily ? { formatter: (value: number) => new Date(value).toISOString().slice(0, 10) } : {}),

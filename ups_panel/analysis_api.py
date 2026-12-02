@@ -1,26 +1,14 @@
 """Same-origin settings and read-only energy/timeline routes."""
 import json
 import sqlite3
-from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Query, Request
+from .request_origin import is_json_write, is_panel_origin
 
 
 async def mutation_body(request, limit=4096):
-    if (request.headers.get('x-ups-settings') != '1'
-            or request.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json'
-            or request.headers.get('sec-fetch-site') in ('cross-site', 'same-site')):
+    if not is_json_write(request, 'x-ups-settings') or not is_panel_origin(request):
         raise HTTPException(403, '请从当前面板提交设置。')
-    origin = request.headers.get('origin')
-    if origin:
-        try:
-            parsed = urlsplit(origin)
-            if (parsed.scheme not in ('http', 'https') or parsed.username is not None or parsed.password is not None
-                    or parsed.path not in ('', '/') or parsed.query or parsed.fragment
-                    or parsed.netloc.casefold() != request.headers.get('host', '').casefold()):
-                raise ValueError()
-        except ValueError:
-            raise HTTPException(403, '浏览器来源无效。') from None
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
@@ -46,6 +34,13 @@ def install_analysis_routes(app, store):
             raise HTTPException(422, '月份或记录无效。') from None
         except (OSError, sqlite3.Error):
             raise HTTPException(503, '用电分析暂不可用。') from None
+
+    @app.get('/api/energy-usage/monthly-history')
+    def monthly_history():
+        try:
+            return store().usage_monthly_history()
+        except (OSError, sqlite3.Error, TypeError, ValueError, KeyError):
+            raise HTTPException(503, '近 12 月用电暂不可用。') from None
 
     @app.post('/api/energy-usage/tariffs')
     async def tariff(request: Request):

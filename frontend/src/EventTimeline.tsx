@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { History } from './types';
 import { readJson, startVisiblePolling } from './readPolling';
 import { saveSetting } from './UsageAnalysis';
+import ChartBoundary from './ChartBoundary';
 
 const Chart = lazy(() => import('./HistoryChart'));
 type Event = { id: string; kind: string; detail: string; source: string; occurred_at: number | null; observed_at: number; note: string };
@@ -23,7 +24,7 @@ function NearbyTrend({ event }: { event: Event }) {
   }, [event.id, event.occurred_at, event.observed_at]);
   return <div><label>附近趋势 <select aria-label="事件附近趋势指标" value={metric} onChange={e => setMetric(e.target.value)}><option value="soc">电量</option><option value="ac_input_estimate_w">交流输入估算</option><option value="cell_delta_mv">电芯压差</option></select></label>
     <p className="muted">以{event.occurred_at === null ? '首次观察' : '发生'}时间为中心，查看前后一小时；较早记录按保留精度展示。时间相近不代表因果关系。</p>
-    {error ? <p role="status">{error}</p> : !history ? <p>正在读取趋势…</p> : history.points.length ? <Suspense fallback={<p>正在加载图表…</p>}><Chart history={history} metric={metric} unit={metric === 'soc' ? '%' : metric === 'cell_delta_mv' ? 'mV' : 'W'}/></Suspense> : <p>附近没有保留的趋势记录。</p>}
+    {error ? <p role="status">{error}</p> : !history ? <p>正在读取趋势…</p> : history.points.length ? <ChartBoundary><Suspense fallback={<p>正在加载图表…</p>}><Chart history={history} metric={metric} unit={metric === 'soc' ? '%' : metric === 'cell_delta_mv' ? 'mV' : 'W'}/></Suspense></ChartBoundary> : <p>附近没有保留的趋势记录。</p>}
   </div>;
 }
 

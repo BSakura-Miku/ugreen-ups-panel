@@ -27,7 +27,7 @@
 
 ## 功能
 
-v0.14.5 将页面分为总览、用电分析、电池与供电、设备管理，支持跟随系统、深色和浅色外观。供电详情可查看附近趋势、事件与备注；用电分析支持电价更正和历史费用重算。
+v0.15.0 在用电分析增加近 12 个月的用电、覆盖率和费用，并显示覆盖率达到 99.5% 的高覆盖日均。在电池与供电可以加载更早的供电记录，查看已归档的容量基线和当前阶段的放电候选。低电量断档片段在满足条件时合组展示，保留各段实际观测。
 
 - 查看外部供电、充电与电池供电状态。
 - 查看电量、输入/输出电压、电池组与四节电芯电压、电芯压差。
@@ -151,7 +151,7 @@ services:
   set -eu
   tmp_dir="$(mktemp -d)"
   trap 'rm -rf "$tmp_dir"' EXIT
-  curl -fL https://codeload.github.com/BSakura-Miku/ugreen-ups-panel/tar.gz/refs/tags/v0.14.5 -o "$tmp_dir/source.tar.gz"
+  curl -fL https://codeload.github.com/BSakura-Miku/ugreen-ups-panel/tar.gz/refs/tags/v0.15.0 -o "$tmp_dir/source.tar.gz"
   tar -xzf "$tmp_dir/source.tar.gz" --strip-components=1 -C "$tmp_dir"
   sudo sh "$tmp_dir/scripts/install-collector.sh" --data-dir /volume1/docker/ugreen-ups-panel/data
   sudo docker compose -f /volume1/docker/ugreen-ups-panel/docker-compose.yaml pull

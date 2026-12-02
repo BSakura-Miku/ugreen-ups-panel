@@ -497,6 +497,25 @@ def test_complete_days_only_average_real_finished_days_with_five_second_toleranc
     assert report['summary']['expected_sec'] == 7 * 86400 + 3600
 
 
+def test_high_coverage_day_mean_preserves_missing_time_and_excludes_today(db):
+    model = EnergyUsage(db)
+    start = timestamp('2026-09-07T00:00:00')
+    for day_offset, missing, power in ((0, 102, 100), (1, 432, 200), (2, 433, 300), (3, 0, 400)):
+        for hour in range(24 if day_offset < 3 else 1):
+            t = start + day_offset * 86400 + hour * 3600
+            uncovered = missing if hour == 0 else 0
+            covered = 3600 - uncovered
+            db.execute("INSERT INTO energy_usage_hours VALUES(?, 'old', '{}', ?, ?, ?, ?, 1)",
+                       (t, power * covered / 3600, covered, t + uncovered, t + 3600))
+    report = model.month(db, '2026-09', start + 3 * 86400 + 3600)
+    assert [day['high_coverage'] for day in report['days'][6:10]] == [True, True, False, False]
+    assert report['summary']['complete_days'] == 0
+    assert report['summary']['high_coverage_days'] == 2
+    assert report['summary']['high_coverage_min_ratio'] == .995
+    assert report['summary']['high_coverage_day_average_kwh'] == pytest.approx((100 * 86298 + 200 * 85968) / 7200000)
+    assert report['days'][6]['expected_sec'] - report['days'][6]['covered_sec'] == 102
+
+
 def test_a_fully_observed_battery_day_is_zero_and_counts_in_complete_day_average(db):
     model = EnergyUsage(db)
     start = timestamp('2026-09-08T00:00:00')

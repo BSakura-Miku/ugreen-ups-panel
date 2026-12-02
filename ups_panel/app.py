@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import sqlite3
 import time
-from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
@@ -17,12 +16,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from .storage import CONTEXT_FIELDS, Store, METRICS
+from .battery_sessions import SessionCursorError
 from .telemetry import load_snapshot
 from .cell_balance import CellBalanceMonitor
 from .raw_observation import RawObservationMonitor
 from .diagnostics import diagnostic_view, diagnostic_export, observation_csv
 from .update_api import install_update_routes
 from .analysis_api import install_analysis_routes
+from .request_origin import is_json_write, is_panel_origin
 from .calibration import CalibrationError, normalize_config, save_config
 from .calibration_status import calibration_status as assess_calibration
 from .storage_health import storage_error_code, storage_message, storage_status
@@ -58,8 +59,9 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
             view = load_snapshot(snapshot)
             try:
                 if state['store'] is None:
-                    state['store'] = await asyncio.to_thread(Store, database)
-                    await asyncio.to_thread(state['store'].record_start, time.time())
+                    opened = await asyncio.to_thread(Store, database)
+                    await asyncio.to_thread(opened.record_start, time.time())
+                    state['store'] = opened
                 await asyncio.to_thread(state['store'].ingest, view)
                 state['storage_error'] = None
                 state['storage_error_code'] = None
@@ -68,7 +70,7 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
                 state['storage_error_code'] = storage_error_code(exc)
                 state['storage_error'] = storage_message(state['storage_error_code'])
                 LOG.warning('History writer: %s', exc)
-            await asyncio.sleep(2)
+            await asyncio.sleep(0.5 if state['storage_error'] is None else 2)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -187,24 +189,9 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
     async def put_calibration(request: Request):
         # JSON plus a required custom header prevent cross-site HTML forms from
         # writing settings. No cross-origin CORS permission is granted.
-        if (request.headers.get('x-ups-calibration') != '1'
-                or request.headers.get('content-type', '').split(';', 1)[0].strip().lower() != 'application/json'):
+        if not is_json_write(request, 'x-ups-calibration'):
             raise HTTPException(403, '请通过面板的功率校准页面保存。')
-        origin = request.headers.get('origin')
-        if origin is not None:
-            try:
-                parsed_origin = urlsplit(origin)
-            except ValueError:
-                raise HTTPException(403, '浏览器来源无效。') from None
-            # Compare the external authority carried in Host, not the backend
-            # transport scheme: a local TLS proxy may connect to us over HTTP.
-            # The required custom header, absent CORS permission and Fetch
-            # Metadata check below continue to reject cross-origin browser writes.
-            if (parsed_origin.scheme not in ('http', 'https') or parsed_origin.username is not None
-                    or parsed_origin.path not in ('', '/') or parsed_origin.query or parsed_origin.fragment
-                    or parsed_origin.netloc.casefold() != request.headers.get('host', '').casefold()):
-                raise HTTPException(403, '不允许跨站修改校准配置。')
-        if request.headers.get('sec-fetch-site') in ('cross-site', 'same-site'):
+        if not is_panel_origin(request):
             raise HTTPException(403, '请从当前面板页面保存配置。')
         client_version = client_config_version(request)
         encoded = bytearray()
@@ -270,10 +257,14 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
             raise HTTPException(503, storage_message(storage_error_code(exc)))
 
     @app.get('/api/battery-sessions')
-    def battery_sessions(days: int = Query(90, ge=1, le=365), limit: int = Query(50, ge=1, le=500)):
+    def battery_sessions(days: int = Query(90, ge=1, le=365), limit: int = Query(50, ge=1, le=500),
+                         grouped: bool = False, cursor: str = Query(None, max_length=160)):
         try:
             view = load_snapshot(snapshot)
-            return store().battery_history(days, limit, now=view['server_time'], capture_fresh=view['fresh'])
+            return store().battery_history(days, limit, now=view['server_time'], capture_fresh=view['fresh'],
+                                           grouped=grouped, cursor=cursor)
+        except SessionCursorError:
+            raise HTTPException(422, '供电记录页码无效或已过期，请刷新列表。') from None
         except (sqlite3.Error, ValueError, TypeError, KeyError) as exc:
             raise HTTPException(503, storage_message(storage_error_code(exc)))
 
@@ -283,6 +274,13 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
             return store().capacity_reference(load_snapshot(snapshot))
         except (sqlite3.Error, ValueError, TypeError, KeyError) as exc:
             raise HTTPException(503, storage_message(storage_error_code(exc)))
+
+    @app.get('/api/battery-capacity/archives')
+    def battery_capacity_archives(limit: int = Query(12, ge=1, le=50), offset: int = Query(0, ge=0, le=1000000)):
+        try:
+            return store().capacity_archives(limit, offset)
+        except (sqlite3.Error, ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(503, storage_message(storage_error_code(exc))) from None
 
     @app.get('/api/energy-usage')
     def energy_usage(month: str = Query(None, min_length=7, max_length=7,
@@ -304,14 +302,15 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
             raise HTTPException(503, storage_message(storage_error_code(exc))) from None
 
     @app.get('/api/energy-usage/day')
-    def energy_usage_day(date: str = Query(..., min_length=10, max_length=10,
+    def energy_usage_day(date: str = Query(None, min_length=10, max_length=10,
                                           pattern=r'^\d{4}-\d{2}-\d{2}$')):
-        try:
-            parsed = calendar_date.fromisoformat(date)
-            if not 1970 <= parsed.year <= 9998:
-                raise ValueError('unsupported year')
-        except ValueError:
-            raise HTTPException(422, '日期无效') from None
+        if date is not None:
+            try:
+                parsed = calendar_date.fromisoformat(date)
+                if not 1970 <= parsed.year <= 9998:
+                    raise ValueError('unsupported year')
+            except ValueError:
+                raise HTTPException(422, '日期无效') from None
         try:
             result = store().usage_day(date, lambda: load_snapshot(snapshot))
             result['storage_error'] = state['storage_error']
@@ -323,20 +322,9 @@ def create_app(snapshot=None, database=None, static=None, calibration=None):
 
     @app.post('/api/battery-capacity/reset')
     async def reset_battery_capacity(request: Request):
-        if (request.headers.get('x-ups-capacity') != '1'
-                or request.headers.get('content-type', '').split(';', 1)[0].strip().lower() != 'application/json'):
+        if not is_json_write(request, 'x-ups-capacity'):
             raise HTTPException(403, '请通过面板重新建立参考。')
-        origin = request.headers.get('origin')
-        if origin is not None:
-            try:
-                parsed = urlsplit(origin)
-            except ValueError:
-                raise HTTPException(403, '浏览器来源无效。') from None
-            if (parsed.scheme not in ('http', 'https') or parsed.username is not None
-                    or parsed.path not in ('', '/') or parsed.query or parsed.fragment
-                    or parsed.netloc.casefold() != request.headers.get('host', '').casefold()):
-                raise HTTPException(403, '不允许跨站重新建立参考。')
-        if request.headers.get('sec-fetch-site') in ('cross-site', 'same-site'):
+        if not is_panel_origin(request):
             raise HTTPException(403, '请从当前面板页面重新建立参考。')
         encoded = bytearray()
         async for part in request.stream():

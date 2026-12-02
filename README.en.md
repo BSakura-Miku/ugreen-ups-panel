@@ -27,7 +27,7 @@ A UGREEN US3000 dashboard for power state, battery charge, cell voltages, and hi
 
 ## Features
 
-v0.14.5 separates overview, energy analysis, battery and power records, and device management, with system, dark and light themes. Expand power records for nearby trends, events and notes; edit effective tariffs to recalculate historical costs without changing the energy ledger.
+v0.15.0 adds a 12-month view of recorded electricity use, coverage, and cost. The daily average includes closed days with at least 99.5% coverage. In Battery & Power, load older sessions and review archived capacity baselines and discharge candidates. Short gaps during low-battery events may group related observations, with the original fragments available in the details.
 
 - Compact power-state and metric rows, with prominent battery-power alerts and qualified cell-difference warnings.
 - Charge percentage, input/output voltage, pack voltage, four cell voltages, and cell voltage difference.
@@ -107,7 +107,7 @@ The following is the manual alternative. Complete diagnostics need a v0.8.0 or n
   set -eu
   tmp_dir="$(mktemp -d)"
   trap 'rm -rf "$tmp_dir"' EXIT
-  curl -fL https://codeload.github.com/BSakura-Miku/ugreen-ups-panel/tar.gz/refs/tags/v0.14.5 -o "$tmp_dir/source.tar.gz"
+  curl -fL https://codeload.github.com/BSakura-Miku/ugreen-ups-panel/tar.gz/refs/tags/v0.15.0 -o "$tmp_dir/source.tar.gz"
   tar -xzf "$tmp_dir/source.tar.gz" --strip-components=1 -C "$tmp_dir"
   sudo sh "$tmp_dir/scripts/install-collector.sh" --data-dir /volume1/docker/ugreen-ups-panel/data
   sudo docker compose -f /volume1/docker/ugreen-ups-panel/docker-compose.yaml pull

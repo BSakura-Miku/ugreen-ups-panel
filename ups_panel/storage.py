@@ -2,6 +2,7 @@
 import copy
 import json
 import math
+from datetime import datetime
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
@@ -12,7 +13,7 @@ import time
 from .power import finite_number
 from .battery_sessions import BatterySessions
 from .battery_capacity import BatteryCapacity
-from .energy_usage import EnergyUsage
+from .energy_usage import EnergyUsage, TZ
 from . import usage_analysis, timeline
 
 METRICS = ('battery_energy_estimate_w', 'ac_input_estimate_w', 'battery_charge_current_candidate_a', 'battery_discharge_current_candidate_a', 'battery_charge_power_candidate_w', 'battery_discharge_power_candidate_w', 'soc', 'power_w', 'dc_power_estimate_w', 'input_voltage', 'output_voltage', 'adapter_input_voltage_v', 'ups_output_voltage_v', 'current', 'battery_voltage', 'cell_delta_mv')
@@ -77,6 +78,8 @@ class Store:
             self.energy_usage = EnergyUsage(db)
             usage_analysis.initialize(db)
             timeline.initialize(db)
+            self.timeline_identities = dict(db.execute(
+                "SELECT substr(key, 10), value FROM meta WHERE key IN ('timeline_calibration','timeline_nut')"))
         self.pending = {}
         self.dropped_buckets = 0
         self.last_ts = float(self.get_meta('last_ts') or 0)
@@ -202,14 +205,17 @@ class Store:
         self.battery_sessions.ingest(view)
         self.battery_capacity.ingest(view)
         self.energy_usage.ingest(view)
-        with self.connect() as db:
-            timeline.observe(db, view, now)
         state = ('online:' + sample['mode']) if view['fresh'] else 'offline'
-        if state != self.last_state:
+        changed = [item for item in timeline.observations(view, now)
+                   if self.timeline_identities.get(item[0]) != item[1]]
+        if changed or state != self.last_state:
             with self.connect() as db:
-                db.execute('INSERT INTO events(timestamp,kind,detail) VALUES(?,?,?)',
-                           (now, 'connection' if state == 'offline' or self.last_state in (None, 'offline') else 'power', state))
-                db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', ('state', state))
+                timeline.record_observations(db, changed, now)
+                if state != self.last_state:
+                    db.execute('INSERT INTO events(timestamp,kind,detail) VALUES(?,?,?)',
+                               (now, 'connection' if state == 'offline' or self.last_state in (None, 'offline') else 'power', state))
+                    db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', ('state', state))
+            self.timeline_identities.update((item[0], item[1]) for item in changed)
             self.last_state = state
         if view['fresh'] and sample['timestamp'] > self.last_ts:
             ts = sample['timestamp']
@@ -245,7 +251,8 @@ class Store:
                 values = combine(json.loads(row[3]), entry['metrics']) if row else entry['metrics']
                 db.execute('INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?)',
                            (resolution, bucket, min(row[0], entry['first']) if row else entry['first'],
-                            entry['last'], (row[2] if row else 0) + entry['count'], mode, json.dumps(values), context))
+                            max(row[1], entry['last']) if row else entry['last'],
+                            (row[2] if row else 0) + entry['count'], mode, json.dumps(values), context))
             self._rollup_daily(db)
             self.battery_sessions.write(db)
             self.battery_capacity.write(db)
@@ -262,6 +269,11 @@ class Store:
         return self.battery_capacity.snapshot(view, now=view.get('server_time'))
 
     @synchronized
+    def capacity_archives(self, limit, offset):
+        with self.connect() as db:
+            return self.battery_capacity.archives(db, limit, offset)
+
+    @synchronized
     def usage_month(self, month, view):
         view = view() if callable(view) else view
         with self.connect() as db:
@@ -272,6 +284,8 @@ class Store:
     @synchronized
     def usage_day(self, date, view):
         view = view() if callable(view) else view
+        if date is None:
+            date = datetime.fromtimestamp(view['server_time'], TZ).date().isoformat()
         with self.connect() as db:
             result = self.energy_usage.day(db, date, now=view['server_time'])
             result['cost'] = usage_analysis.day_cost(result['day'], usage_analysis.tariffs(db))
@@ -366,6 +380,11 @@ class Store:
             return usage_analysis.analysis(self.energy_usage, db, month, time.time() if now is None else now)
 
     @synchronized
+    def usage_monthly_history(self, now=None):
+        with self.connect() as db:
+            return usage_analysis.monthly_history(self.energy_usage, db, time.time() if now is None else now)
+
+    @synchronized
     def add_tariff(self, value, now=None):
         with self.connect() as db:
             return usage_analysis.add_tariff(db, value, time.time() if now is None else now)
@@ -391,7 +410,7 @@ class Store:
             timeline.append(db, 'application', '面板应用启动', now, now)
 
     @synchronized
-    def battery_history(self, days, limit=50, now=None, capture_fresh=True):
+    def battery_history(self, days, limit=50, now=None, capture_fresh=True, *, grouped=False, cursor=None):
         now = time.time() if now is None else now
         with self.connect() as db:
-            return self.battery_sessions.history(db, days, limit, now, capture_fresh)
+            return self.battery_sessions.history(db, days, limit, now, capture_fresh, grouped=grouped, cursor=cursor)

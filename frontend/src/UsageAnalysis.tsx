@@ -3,7 +3,7 @@ import { readJson, startVisiblePolling } from './readPolling';
 import './usage-analysis.css';
 import { energyCoverage } from './energyUsageDisplay';
 
-type Period = { start: number; end: number; estimate_kwh: number | null; coverage_ratio: number | null; basis_count: number };
+type Period = { start: number; end: number; estimate_kwh: number | null; coverage_ratio: number | null; basis_count: number; comparison_basis_count?: number };
 const currencyLabel = (unit: string | null) => unit === 'CNY' ? '元' : unit ?? '';
 type Tariff = { effective_date: string; rate: number; currency: string };
 type Analysis = {
@@ -79,15 +79,15 @@ export default function UsageAnalysis({ month, view }: { month: string; view: 'c
   const names: Record<string, string> = { day: '今日与昨日同期', week: '本周与上周同期', month: '所选月与前月同期' };
   return <section className="usage-analysis" aria-labelledby="usage-analysis-heading">
     <h4 id="usage-analysis-heading" className="visually-hidden">{view === 'comparison' ? '同期对比' : '用电费用'}</h4>
-    {view === 'comparison' && <p className="muted">按北京时间比较相同长度的完整小时。覆盖率不足 99% 或校准依据不同，暂不计算增减比例。</p>}
+    {view === 'comparison' && <p className="muted">按北京时间比较相同长度的完整小时。两段均须覆盖至少 99%，且使用相同设备、来源和估算口径。</p>}
     {error && <p role="status">{error} 以下如有记录为上次查询结果。</p>}
     {!data ? <p className="muted">正在读取用电分析…</p> : <>
       {view === 'comparison' && <div className="usage-comparisons">{data.comparisons.map(item => <article key={item.key}>
         <h4>{names[item.key]}</h4>{item.reason && <p className="comparison-unavailable">不可直接比较</p>}<strong className={item.reason ? "comparison-secondary" : ""}>{numeric(item.current.estimate_kwh)} <small>kWh</small></strong><p>对照 {numeric(item.previous.estimate_kwh)} kWh</p>
-        <p>{item.reason ? item.reason === 'basis_changed' ? '两段记录的校准依据不同' : '有效记录不足以支持同期比较'
+        <p>{item.reason ? item.reason === 'basis_changed' ? '两段记录未使用同一估算口径' : '有效记录不足以支持同期比较'
           : <>变化 {item.delta_kwh !== null && item.delta_kwh > 0 ? '+' : ''}{numeric(item.delta_kwh)} kWh · {item.change_percent === null ? '对照为零，无百分比' : `${item.change_percent > 0 ? '+' : ''}${numeric(item.change_percent, 1)}%`}</>}</p>
         <small>覆盖 {coverage(item.current.coverage_ratio)} / {coverage(item.previous.coverage_ratio)}</small>
-        <details><summary>比较范围与依据</summary><p>{stamp(item.current.start)} 至 {stamp(item.current.end)}</p><p>对照 {stamp(item.previous.start)} 至 {stamp(item.previous.end)}</p><p>估算依据数量 {item.current.basis_count} / {item.previous.basis_count}；月份天数不同时只比较共同长度。</p></details>
+        <details><summary>比较范围与依据</summary><p>{stamp(item.current.start)} 至 {stamp(item.current.end)}</p><p>对照 {stamp(item.previous.start)} 至 {stamp(item.previous.end)}</p><p>估算口径数量 {item.current.comparison_basis_count ?? item.current.basis_count} / {item.previous.comparison_basis_count ?? item.previous.basis_count}。月份天数不同时只比较共同长度。</p></details>
       </article>)}</div>}
       {view === 'cost' && <><div className="usage-cost"><h4>{data.month} · 已记录用电费用估算</h4>
         {Object.keys(data.cost_totals).length ? Object.entries(data.cost_totals).map(([unit, amount]) => <strong key={unit}>{numeric(amount, 2)} {currencyLabel(unit)} </strong>) : <p>尚无可计价的用电记录。</p>}

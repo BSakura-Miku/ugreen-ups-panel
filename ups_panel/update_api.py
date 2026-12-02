@@ -1,11 +1,11 @@
 """Same-origin HTTP bridge; the panel never reads the updater management key."""
 import asyncio
 import json
-from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 
 from .update_client import KEY_PATTERN, UpdateClient, UpdateError, build_value
+from .request_origin import is_json_write, is_panel_origin
 
 
 def install_update_routes(app, read_snapshot, client=None, *, calibration_status=None):
@@ -57,21 +57,8 @@ def install_update_routes(app, read_snapshot, client=None, *, calibration_status
             raise HTTPException(status, UpdateError(code).public())
         if action not in ('check', 'install', 'rollback'):
             reject('invalid_request', 404)
-        if (request.headers.get('x-ups-update') != '1'
-                or request.headers.get('content-type', '').split(';', 1)[0].strip().lower() != 'application/json'
-                or request.headers.get('sec-fetch-site') in ('cross-site', 'same-site')):
+        if not is_json_write(request, 'x-ups-update') or not is_panel_origin(request):
             reject('invalid_request', 403)
-        origin = request.headers.get('origin')
-        if origin is not None:
-            try:
-                parsed = urlsplit(origin)
-                valid = (parsed.scheme in ('http', 'https') and parsed.username is None and parsed.password is None
-                         and parsed.path in ('', '/') and not parsed.query and not parsed.fragment
-                         and parsed.netloc.casefold() == request.headers.get('host', '').casefold())
-            except ValueError:
-                valid = False
-            if not valid:
-                reject('invalid_request', 403)
         key = request.headers.get('x-ups-update-key', '')
         if action != 'check' and not KEY_PATTERN.fullmatch(key):
             reject('unauthorized', 401)

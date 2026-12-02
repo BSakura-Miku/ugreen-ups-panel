@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, date
 from decimal import Decimal, InvalidOperation
 import re
 
-from .energy_usage import TZ, _start, _month
+from .energy_usage import TZ, _start, _month, comparison_basis_ids
 
 
 def initialize(db):
@@ -70,19 +70,32 @@ def day_cost(day, prices):
             'coverage_ratio': day['coverage_ratio']}
 
 
-def period(usage, db, start, end, now):
+def cost_breakdown(days, prices):
+    costs, totals, missing = [], {}, 0.0
+    for day in days:
+        item = day_cost(day, prices)
+        if day['estimate_kwh'] is not None and item['rate'] is None:
+            missing += day['estimate_kwh']
+        if item['estimate_cost'] is not None:
+            currency = item['currency']
+            totals[currency] = totals.get(currency, 0.0) + item['estimate_cost']
+        costs.append(item)
+    return costs, totals, missing
+
+
+def _period(usage, db, start, end, now):
     rows, overlap = usage._rows(db, start, end, now)
     rows = [row for row in rows if row['last_ts'] <= end]
     result = usage._totals(rows, max(0, end - start))
     result.update(start=start, end=end, basis_ids=sorted({row['basis_id'] for row in rows}), cutoff_overlap=overlap)
-    return result
+    return result, comparison_basis_ids(rows)
 
 
 def compare(usage, db, key, current_start, previous_start, duration, now):
-    current = period(usage, db, current_start, current_start + duration, now)
-    previous = period(usage, db, previous_start, previous_start + duration, now)
+    current, current_basis = _period(usage, db, current_start, current_start + duration, now)
+    previous, previous_basis = _period(usage, db, previous_start, previous_start + duration, now)
     reason = ('insufficient_coverage' if duration <= 0 or any((item['coverage_ratio'] or 0) < .99 or item['cutoff_overlap'] for item in (current, previous))
-              else 'basis_changed' if len(current['basis_ids']) != 1 or current['basis_ids'] != previous['basis_ids']
+              else 'basis_changed' if len(current_basis) != 1 or current_basis != previous_basis
               else None)
     delta = current['estimate_kwh'] - previous['estimate_kwh'] if reason is None else None
     return {'key': key, 'current': current, 'previous': previous, 'reason': reason, 'delta_kwh': delta,
@@ -103,17 +116,38 @@ def analysis(usage, db, month, now):
                    compare(usage, db, 'month', _start(first), _start(prior), month_duration, now)]
     prices = tariffs(db)
     monthly = usage.month(db, first.strftime('%Y-%m'), now)
-    costs, missing = [], 0.0
-    for day in monthly['days']:
-        item = day_cost(day, prices)
-        if day['estimate_kwh'] is not None and item['rate'] is None:
-            missing += day['estimate_kwh']
-        costs.append(item)
-    totals = {}
-    for item in costs:
-        if item['estimate_cost'] is not None:
-            totals[item['currency']] = totals.get(item['currency'], 0) + item['estimate_cost']
+    costs, totals, missing = cost_breakdown(monthly['days'], prices)
     return {'schema': 1, 'generated_at': now, 'timezone': 'Asia/Shanghai', 'month': first.strftime('%Y-%m'),
             'current_date': today.isoformat(), 'comparison_cutoff': cutoff, 'comparisons': comparisons,
             'tariffs': prices, 'costs': costs, 'cost_totals': totals, 'unpriced_kwh': missing,
             'coverage_ratio': monthly['summary']['coverage_ratio']}
+
+
+def monthly_history(usage, db, now):
+    """Read twelve local calendar months in one pass over the existing ledger."""
+    today = datetime.fromtimestamp(now, TZ).date()
+    current = today.year * 12 + today.month - 1
+    bounds = [date(index // 12, index % 12 + 1, 1)
+              for index in range(max(1970 * 12, current - 11), current + 2)]
+    rows, _ = usage._rows(db, _start(bounds[0]), _start(bounds[-1]), now)
+    by_month, by_day = {}, {}
+    for row in rows:
+        day = datetime.fromtimestamp(row['hour_start'], TZ).date()
+        by_month.setdefault(day.replace(day=1), []).append(row)
+        by_day.setdefault(day, []).append(row)
+
+    prices = tariffs(db)
+    months = []
+    for start, end in zip(bounds, bounds[1:]):
+        expected = max(0.0, min(now, _start(end)) - _start(start))
+        total = usage._totals(by_month.get(start, []), expected)
+        days = [usage._day_summary(day, by_day[day], now, today)
+                for offset in range((end - start).days)
+                if (day := start + timedelta(days=offset)) in by_day]
+        _, costs, unpriced = cost_breakdown(days, prices)
+        months.append({'month': start.strftime('%Y-%m'), 'estimate_kwh': total['estimate_kwh'],
+                       'covered_sec': total['covered_sec'], 'expected_sec': expected,
+                       'coverage_ratio': total['coverage_ratio'], 'cost_totals': costs,
+                       'unpriced_kwh': unpriced})
+    return {'schema': 1, 'generated_at': now, 'timezone': 'Asia/Shanghai',
+            'current_month': today.strftime('%Y-%m'), 'months': months}

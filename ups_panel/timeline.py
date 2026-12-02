@@ -17,7 +17,7 @@ def append(db, kind, detail, now, occurred_at=None, source='panel'):
                (occurred_at, now, kind, detail, source))
 
 
-def observe(db, view, now):
+def observations(view, now):
     sample = view.get('sample') or {}
     nut = view.get('nut') or {}
     candidates = []
@@ -30,6 +30,10 @@ def observe(db, view, now):
         if isinstance(raw, str) and re.fullmatch('[A-Z ]{1,160}', raw):
             tokens = ' '.join(sorted(set(raw.split())))
             candidates.append(('nut', tokens, tokens, None, 'nut'))
+    return candidates
+
+
+def record_observations(db, candidates, now):
     for kind, identity, detail, occurred, source in candidates:
         key = 'timeline_' + kind
         old = db.execute('SELECT value FROM meta WHERE key=?', (key,)).fetchone()
@@ -37,6 +41,10 @@ def observe(db, view, now):
             append(db, kind, detail, now, occurred, source)
         if old is None or old[0] != identity:
             db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', (key, identity))
+
+
+def observe(db, view, now):
+    record_observations(db, observations(view, now), now)
 
 
 def events(db, limit=100, start=None, end=None):

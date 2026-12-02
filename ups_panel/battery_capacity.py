@@ -294,6 +294,26 @@ class BatteryCapacity:
         self.dirty = False
         self.pending_archives.clear()
 
+    @staticmethod
+    def archives(db, limit, offset):
+        """Read the persisted, retired references without publishing device identity."""
+        rows = db.execute('''SELECT epoch_id, archived_at, payload FROM battery_capacity_epochs
+                             ORDER BY archived_at DESC, epoch_id DESC LIMIT ? OFFSET ?''',
+                          (limit + 1, offset)).fetchall()
+        records = []
+        for epoch_id, archived_at, payload in rows[:limit]:
+            archive = json.loads(payload)
+            if archive.get('schema') != 1:
+                raise ValueError('Unsupported battery capacity archive schema')
+            baseline, comparison = archive['baseline'], archive['comparison']
+            records.append({'id': epoch_id, 'activated_at': archive['epoch']['activated_at'],
+                            'archived_at': archived_at,
+                            'baseline': None if baseline is None else {
+                                key: baseline[key] for key in ('end_ts', 'estimate_wh', 'avg_power_w')},
+                            'comparison': None if comparison is None else {
+                                key: comparison[key] for key in ('sample_count', 'index_pct', 'latest_end_ts')}})
+        return {'schema': 1, 'records': records, 'next_offset': offset + limit if len(rows) > limit else None}
+
     def reset(self, view, expected_epoch_id=_UNSET):
         epoch = self.state['epoch']
         if expected_epoch_id is not _UNSET and expected_epoch_id != (epoch['id'] if epoch else None):

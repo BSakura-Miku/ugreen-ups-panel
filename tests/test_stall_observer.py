@@ -1,6 +1,6 @@
 import json
 import pytest
-from ups_panel.stall_observer import EvidenceWindow, reasons
+from ups_panel.stall_observer import EvidenceWindow, process, reasons
 from ups_panel.update_client import UpdateClient, UpdateError
 
 
@@ -33,6 +33,55 @@ def test_bounded_triggered_evidence_keeps_before_and_after_and_retention(tmp_pat
         data = json.loads(file.read_text())
         assert len(data['rows']) == 4
         assert file.stat().st_mode & 0o777 == 0o600
+
+
+def test_usb_drop_only_triggers_when_counter_increases(tmp_path):
+    window = EvidenceWindow(tmp_path, before=0, after=1, cooldown=0)
+    for t, dropped in [(100, 0), (101, 8), (102, 8), (103, 8)]:
+        window.ingest(row(t, usb={'dropped': dropped, 'accepted_kernel_ts': t}))
+    evidence, = tmp_path.glob('stall-*.json')
+    trigger, after = json.loads(evidence.read_text())['rows']
+    assert trigger['reasons'] == ['usb_observer_incomplete']
+    assert trigger['observer_dropped_delta'] == 8
+    assert after['reasons'] == []
+
+
+def test_over_budget_evidence_drops_detail_keeps_trigger_and_continues(tmp_path):
+    window = EvidenceWindow(tmp_path, before=2, after=1, cooldown=0, max_bytes=450)
+    for t in range(100, 104):
+        tick = row(t, usb_events=[{'kernel_sec': 1}] * 128)
+        if t == 102:
+            tick['heartbeat'] = 1
+        window.ingest(tick)
+    evidence, = tmp_path.glob('stall-*.json')
+    assert evidence.stat().st_size <= 450
+    data = json.loads(evidence.read_text())
+    assert data['truncated'] and window.truncated_evidence == 1
+    assert any(tick['reasons'] == ['heartbeat_stale'] for tick in data['rows'])
+    assert not any('usb_events' in tick for tick in data['rows'])
+    window.ingest(row(104))
+    assert window.write_failures == 0
+
+
+@pytest.mark.parametrize('membership,mount,counter', [
+    ('0::/usscope', '', 'throttled_usec 1700'),
+    ('3:cpu,cpuacct:/usscope', 'cpu,cpuacct', 'throttled_time 1700000'),
+])
+def test_proc_counters_include_optional_cgroup_and_wait_channel(tmp_path, membership, mount, counter):
+    proc, cgroups = tmp_path / 'proc', tmp_path / 'cgroup'
+    target = proc / '7'
+    target.mkdir(parents=True)
+    (target / 'stat').write_text('7 (sample name) S ' + ' '.join(['1'] * 19))
+    (target / 'wchan').write_text('do_select\n')
+    (target / 'cgroup').write_text(membership)
+    group = cgroups / mount / 'usscope'
+    group.mkdir(parents=True)
+    (group / 'cpu.stat').write_text(f'nr_throttled 3\n{counter}\nother 12\n')
+    report = process(7, proc, cgroups)
+    assert report['state'] == 'S' and report['start_ticks'] == 1
+    assert report['wchan'] == 'do_select'
+    assert report['cpu_stat'] == {'nr_throttled': 3, 'throttled_usec': 1700}
+    assert 'usscope' not in json.dumps(report)
 
 
 @pytest.mark.parametrize('error,reason,availability', [

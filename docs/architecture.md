@@ -81,6 +81,7 @@ Compose 自动读取 `docker-compose.yaml`。顶层 `name` 是可选参数，默
 | `GET /api/history?hours=24` | 1–8760 小时（365 天）的聚合历史，包含均值、极值与实际记录跨度 |
 | `GET /api/events` | 最近的供电和连接事件 |
 | `GET /api/battery-sessions?days=90&limit=50` | 电池供电明细与范围统计；最多 365 天、每次最多返回 500 条 |
+| `GET /api/battery-capacity/archives?limit=12&offset=0` | 历史容量基线摘要按归档时间分页；不返回设备标识和校准配置 |
 | `GET /api/export.csv?hours=24` | 与历史查询范围对应的均值、极值及模型身份导出 |
 
 校准仍使用 `GET/PUT /api/calibration`。新版页面发送 `X-UPS-Calibration-Version: 2`；响应提供 `supported_config_schemas`，采集器快照也声明支持 schema 1、2。新版 `custom` 的 PUT 在原 `profile`、`coefficients`、`expected_revision` 外增加 `ac_voltage_nominal_v`，请求体不传 `schema`。服务端同时检查页面和采集器能力：旧页面不能覆盖 schema 2 配置，会提示刷新；旧采集器需先升级，不能接受新版配置。
@@ -122,6 +123,8 @@ v0.5.0 从数据库中仍保留的 60 秒历史补建日统计，再持续记录
 - 总电量净下降只汇总完整、起止全部落在窗口内且 SOC 齐全的记录。缺少边界电量时不按时长比例分摊。
 
 `GET /api/battery-sessions` 返回 `recording_since`、`capture_fresh`、`summary`、`records`、`total_records` 和 `has_more`，分别用于说明开始记录的时间、采集新鲜度、范围统计、明细及列表是否还有更多记录。
+
+页面用 `grouped=true` 读取展示分组。只有确认开始的低电量过程，在间断不超过 30 秒、后段缺少起点、前后电量持平或下降不超过 4 个百分点、期间没有已观测外部供电且已知身份一致时，才会把相邻片段归在同一组。每组最多三个片段，展开后可查看每个原始片段的能量与覆盖率，零时长片段标为「单点观测」。断档只单独标记，不计入时长和能量。`summary` 与 `total_records` 仍统计原始片段。`groups`、`total_groups` 和 `next_cursor` 用于分页，下一页传回相同的 `days` 和 `cursor`，时间范围按第一页固定。省略 `grouped` 时保持原始明细格式。
 
 v0.7.0 为新记录追加 `energy` 对象，包含未平滑电池功率的梯形积分、有效覆盖时长/比例及依据；旧记录为 `null`，不从聚合均值回填。能量、积分锚点和原供电明细在同一事务中提交，保留原明细表列结构及数据库版本；来源、设备或有效校准改变后分段，失效点和超过 5 秒的间隔不参与积分。覆盖率以首末电池采样间的时长为分母，与原供电明细包含恢复外电边界的时长分开。
 

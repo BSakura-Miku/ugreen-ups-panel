@@ -145,6 +145,17 @@ def test_day_rejects_invalid_dates(api, date):
     assert client.get('/api/energy-usage/day', params={'date': date}).status_code == 422
 
 
+def test_default_day_follows_server_date_at_beijing_midnight(api, monkeypatch):
+    client, _, _, _ = api
+    midnight = datetime(2026, 12, 3, tzinfo=BEIJING).timestamp()
+    stamp = midnight - 1
+    monkeypatch.setattr(app_module, 'load_snapshot', lambda _path: view(stamp))
+    assert client.get('/api/energy-usage/day').json()['date'] == '2026-12-02'
+    stamp += 2
+    result = client.get('/api/energy-usage/day').json()
+    assert result['date'] == result['current_date'] == '2026-12-03'
+
+
 def test_future_and_empty_days_are_unknown_instead_of_false_zero(api):
     client, _, _, _ = api
     past = client.get('/api/energy-usage/day?date=2000-01-01').json()['day']

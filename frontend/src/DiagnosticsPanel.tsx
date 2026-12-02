@@ -15,6 +15,7 @@ const counterLabels: Record<string, string> = {
   target_events: '目标设备事件', not_completion: '非完成事件', not_interrupt_in: '非中断输入',
   invalid_status: '传输状态异常', missing_payload: '缺失载荷', invalid_length: '报文长度异常',
   invalid_report_id: '报告标识异常', accepted_reports: '接收的私有报告', invalid_sample: '无效样本', stale_sample: '失鲜样本',
+  unrelated_events: '同总线其他设备事件',
 };
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const elapsedLabel = (value: unknown) => finite(value) && value >= 0 ? `${value.toFixed(1)} 秒前` : '未知';
@@ -120,6 +121,7 @@ function DiagnosticsContent({ updates = false, live, liveFresh = false }: Props)
     && finite(connection?.nut_query_age_sec) && connection.nut_query_age_sec + sinceResponse <= 45;
   const versions = data?.versions;
   const counters = Object.entries(connection?.counters || {});
+  const timing = connection?.timing;
   const points = stream?.points || [];
   const systemValues = Object.entries(system?.values || {});
 
@@ -180,7 +182,16 @@ function DiagnosticsContent({ updates = false, live, liveFresh = false }: Props)
           <div><dt>系统与 USB 身份</dt><dd>{connection?.association === 'matched' ? '已匹配' : connection?.association === 'different' ? '不一致' : '尚未核验'}</dd></div>
           <div><dt>系统 pollonly</dt><dd>{connection?.pollonly === true ? '已报告启用' : connection?.pollonly === false ? '已报告关闭' : '未知'}</dd></div>
         </dl>
-        {!!counters.length && <details className="diag-details"><summary>采集计数</summary><dl className="diag-values">{counters.map(([key, value]) => <div key={key}><dt>{counterLabels[key] || key}</dt><dd>{diagnosticCount(value)}</dd></div>)}</dl></details>}
+        {timing && Object.values(timing).some(finite) && <details className="diag-details">
+          <summary>采集时序与队列</summary><dl className="diag-values">
+            <div><dt>USB 队列深度</dt><dd>{finite(timing.usbmon_queued) ? diagnosticCount(timing.usbmon_queued) : '未知'}</dd></div>
+            <div><dt>USB 采集队列累计丢弃</dt><dd>{finite(timing.usbmon_dropped) ? diagnosticCount(timing.usbmon_dropped) : '未知'}</dd></div>
+            <div><dt>最近报告读取延迟</dt><dd>{finite(timing.last_report_delay_sec) ? `${timing.last_report_delay_sec.toFixed(3)} 秒` : '未知'}</dd></div>
+            <div><dt>最近 NUT 查询耗时</dt><dd>{finite(timing.nut_duration_sec) ? `${timing.nut_duration_sec.toFixed(3)} 秒` : '未知'}</dd></div>
+            <div><dt>NUT 查询累计超时</dt><dd>{finite(timing.nut_timeouts) ? diagnosticCount(timing.nut_timeouts) : '未知'}</dd></div>
+          </dl><p>队列深度来自采集器最近一次检查，包含该总线所有设备。</p>
+        </details>}
+        {!!counters.length && <details className="diag-details"><summary>最近 60 秒采集计数</summary><dl className="diag-values">{counters.map(([key, value]) => <div key={key}><dt>{counterLabels[key] || key}</dt><dd>{diagnosticCount(value)}</dd></div>)}</dl></details>}
       </article>
     </div>
     <details className="panel diag-card" aria-labelledby="diag-system-heading"><summary>NAS 系统状态与原始字段</summary>

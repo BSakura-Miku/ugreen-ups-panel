@@ -67,7 +67,7 @@ def test_classification_preserves_transport_acceptance(options, payload, reason)
         assert decoded['usb_status'] in (0, -2)
 
 
-def test_other_devices_and_unattributable_headers_do_not_touch_payload_or_counters(monkeypatch):
+def test_other_devices_and_unattributable_headers_never_inspect_their_payload(monkeypatch):
     class PrivatePayload:
         def __len__(self):
             raise AssertionError('An unrelated payload was inspected')
@@ -81,9 +81,10 @@ def test_other_devices_and_unattributable_headers_do_not_touch_payload_or_counte
     clock.now += 11
     state = capture.snapshot()
     assert state['state'] == 'no_target_activity'
-    assert not any(state['counters'].values())
+    assert state['counters']['unrelated_events'] == 1
+    assert not any(value for key, value in state['counters'].items() if key != 'unrelated_events')
     assert state['last_target_seen_at'] is None
-    assert len(capture.buckets) == 0
+    assert len(capture.buckets) == 1
 
 
 def test_recent_diagnostics_expire_and_are_bounded(monkeypatch):
@@ -246,7 +247,8 @@ def test_sysfs_descriptors_do_not_change_capture_identity_or_reset_reader(tmp_pa
             readers.append(self)
             self.closed = False
 
-        def read(self, timeout):
+        def read(self, timeout, *, device):
+            assert device == 2
             clock.sleep(timeout)
             (directory / 'product').write_text(f'Display-only description {clock.now}')
             return header(clock.now), FRAME
@@ -289,7 +291,8 @@ def test_discovery_loss_clears_previously_fresh_identity_and_association(tmp_pat
             readers.append(self)
             self.closed = False
 
-        def read(self, timeout):
+        def read(self, timeout, *, device):
+            assert device == 2
             clock.sleep(timeout)
             return header(clock.now), FRAME
 
@@ -316,3 +319,95 @@ def test_discovery_loss_clears_previously_fresh_identity_and_association(tmp_pat
         assert item['diagnostics']['capture']['state'] == 'unavailable'
         assert item['diagnostics']['capture']['last_valid_sample_at'] is None
     assert all(reader.closed for reader in readers)
+
+
+def test_snapshot_write_recovery_keeps_usb_reader_and_resumes_publish(tmp_path, monkeypatch):
+    clock = Clock()
+    readers, attempts, snapshots = [], [], []
+
+    class Reader:
+        def __init__(self, _):
+            readers.append(self)
+
+        def read(self, timeout, *, device):
+            clock.sleep(timeout)
+            return header(clock.now), FRAME
+
+        def stats(self):
+            return 3, 2
+
+        def close(self):
+            pass
+
+    def write(_, value):
+        attempts.append(clock.now)
+        if clock.now < 102:
+            raise OSError('temporary snapshot error')
+        snapshots.append(copy.deepcopy(value))
+
+    monkeypatch.setattr(collector, 'time', clock)
+    monkeypatch.setattr(collector.signal, 'signal', lambda *_: None)
+    monkeypatch.setattr(collector, 'Reader', Reader)
+    monkeypatch.setattr(collector, 'discover', lambda **_: DEVICE)
+    monkeypatch.setattr(collector, 'atomic_json', write)
+    monkeypatch.setattr(collector, 'nut_snapshot', lambda *_: {})
+    collector.run(tmp_path / 'latest.json', duration=5)
+    assert len(readers) == 1
+    assert attempts[:3] == [100.5, 101.5, 102.5]
+    first = snapshots[0]
+    assert first['sample']['timestamp'] == 102.5
+    assert first['diagnostics']['frames'] == 5
+    assert first['diagnostics']['dropped'] == 4
+    assert first['diagnostics']['capture']['queued'] == 3
+
+
+def test_inflight_nut_query_does_not_block_reports_or_publish_old_device_state(tmp_path, monkeypatch):
+    from concurrent.futures import Future
+
+    clock = Clock()
+    old_result = Future()
+    snapshots, queries = [], []
+    next_device = {**DEVICE, 'device': 3}
+
+    class Executor:
+        def __init__(self, max_workers, **_):
+            assert max_workers == 1
+
+        def submit(self, _, nut_target, device):
+            queries.append(device['device'])
+            if device == DEVICE:
+                return old_result
+            future = Future()
+            future.set_result(({'available': True, 'marker': 'new'}, .1))
+            return future
+
+        def shutdown(self, wait):
+            pass
+
+    class Reader:
+        def __init__(self, _):
+            pass
+
+        def read(self, timeout, *, device):
+            clock.sleep(timeout)
+            if device == 3 and not old_result.done():
+                old_result.set_result(({'available': True, 'marker': 'old'}, 2))
+            return header(clock.now, device=device), FRAME
+
+        def stats(self):
+            return 0, 0
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(collector, 'time', clock)
+    monkeypatch.setattr(collector.signal, 'signal', lambda *_: None)
+    monkeypatch.setattr(collector, 'ThreadPoolExecutor', Executor)
+    monkeypatch.setattr(collector, 'Reader', Reader)
+    monkeypatch.setattr(collector, 'discover', lambda **_: DEVICE if clock.now < 103 else next_device)
+    monkeypatch.setattr(collector, 'atomic_json', lambda path, value: snapshots.append(copy.deepcopy(value)))
+    collector.run(tmp_path / 'latest.json', duration=5)
+    assert queries == [2, 3]
+    assert len([data for data in snapshots if data['device'] == DEVICE and data['sample']]) >= 4
+    assert not any(data['nut'].get('marker') == 'old' for data in snapshots)
+    assert snapshots[-1]['nut']['marker'] == 'new'

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import {
   energyCalendarCells, energyCalendarFocus, energyCoverage, energyDayState, energyDuration, energyHeatLevel,
   energyKwh, energyLocalDate, energyMonthDays, energyPower, energyUsageNotice, parseEnergyUsageDay,
-  parseEnergyUsageMonth, readEnergyUsageDay, readEnergyUsageMonth, shiftEnergyMonth, validEnergyDate, validEnergyMonth,
+  parseEnergyMonthlyHistory, parseEnergyUsageMonth, readEnergyMonthlyHistory, readEnergyUsageDay,
+  readEnergyUsageMonth, shiftEnergyMonth, validEnergyDate, validEnergyMonth,
 } from '../src/energyUsageDisplay.ts';
 
 const CURRENT = '2026-09-09';
@@ -105,6 +106,17 @@ test('month parsing retains server complete-day mean without counting today or p
   assert.ok(parseEnergyUsageMonth(month({ reason: 'not_configured' })));
 });
 
+test('a day can have high coverage and still retain its measured gap', () => {
+  const value = observedMonth();
+  Object.assign(value.days[1], { high_coverage: true, covered_sec: 86298, coverage_ratio: 86298 / 86400 });
+  Object.assign(value.summary, { high_coverage_days: 1, high_coverage_min_ratio: .995, high_coverage_day_average_kwh: .6 });
+  const parsed = parseEnergyUsageMonth(value);
+  assert.ok(parsed);
+  assert.equal(energyDayState(parsed.days[1], CURRENT), '高覆盖记录');
+  assert.equal(parsed.days[1].expected_sec - parsed.days[1].covered_sec, 102);
+  assert.equal(parseEnergyUsageMonth({ ...value, summary: { ...value.summary, high_coverage_days: 2 } }), null);
+});
+
 test('unknown schemas, incomplete calendars and invented zero or complete-day averages are rejected', () => {
   const value = observedMonth();
   for (const invalid of [null, {}, { ...value, schema: 2 }, { ...value, days: value.days.slice(1) },
@@ -142,13 +154,14 @@ test('reads use bounded same-origin endpoints and reject a response from the wro
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({ url, options });
-    return Response.json(url.includes('/day?') ? detail() : month());
+    return Response.json(url.includes('/day') ? detail() : month());
   });
   const signal = new AbortController().signal;
   await readEnergyUsageMonth(null, signal);
   await readEnergyUsageMonth('2026-09', signal);
   await readEnergyUsageDay(CURRENT, signal);
-  assert.deepEqual(requests.map(item => item.url), ['/api/energy-usage', '/api/energy-usage?month=2026-09', '/api/energy-usage/day?date=2026-09-09']);
+  await readEnergyUsageDay(null, signal);
+  assert.deepEqual(requests.map(item => item.url), ['/api/energy-usage', '/api/energy-usage?month=2026-09', '/api/energy-usage/day?date=2026-09-09', '/api/energy-usage/day']);
   assert.ok(requests.every(item => item.options.cache === 'no-store' && item.options.mode === 'same-origin' && item.options.redirect === 'error'));
   await assert.rejects(readEnergyUsageMonth('2026-08', signal), /month_mismatch/);
   await assert.rejects(readEnergyUsageDay('2026-09-08', signal), /date_mismatch/);
@@ -156,6 +169,23 @@ test('reads use bounded same-origin endpoints and reject a response from the wro
   await assert.rejects(readEnergyUsageMonth('2026-13', signal), /invalid_energy_month/);
   await assert.rejects(readEnergyUsageDay('2026-02-29', signal), /invalid_energy_date/);
   assert.equal(requests.length, calls);
+});
+
+test('monthly history keeps empty, observed zero and priced usage distinct across the new year', async t => {
+  const months = Array.from({ length: 12 }, (_, index) => ({
+    month: shiftEnergyMonth('2026-09', index - 11), estimate_kwh: null,
+    covered_sec: 0, expected_sec: 86400, coverage_ratio: 0, cost_totals: {}, unpriced_kwh: 0,
+  }));
+  Object.assign(months[9], { estimate_kwh: 0, covered_sec: 86400, coverage_ratio: 1, cost_totals: { CNY: 0 } });
+  Object.assign(months[10], { estimate_kwh: 2.5, covered_sec: 43200, coverage_ratio: .5, cost_totals: { CNY: 1, USD: .1 }, unpriced_kwh: .25 });
+  const report = { schema: 1, generated_at: NOW, timezone: 'Asia/Shanghai', current_month: '2026-09', months };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, '/api/energy-usage/monthly-history');
+    return Response.json(report);
+  });
+  assert.deepEqual(await readEnergyMonthlyHistory(new AbortController().signal), report);
+  assert.equal(parseEnergyMonthlyHistory({ ...report, months: [...months].reverse() }), null);
+  assert.equal(parseEnergyMonthlyHistory({ ...report, months: [{ ...months[0], estimate_kwh: 0 }, ...months.slice(1)] }), null);
 });
 
 test('an aborted old date cannot return a usable late result even when a transport ignores cancellation', async t => {

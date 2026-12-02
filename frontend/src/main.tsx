@@ -1,11 +1,10 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, AlertTriangle, ArrowDownToLine, BatteryCharging, Cable, ChevronRight, Cpu, Database, PlugZap, ShieldCheck, SlidersHorizontal, Zap } from 'lucide-react';
-import type { BatterySession, BatterySessions, History, LiveView, Sample } from './types';
+import type { History, LiveView, Sample } from './types';
 import CalibrationSettings from './CalibrationSettings';
 import EventTimeline from './EventTimeline';
 import { calibrationEstimateIssue, calibrationLabel } from './calibrationState';
-import BatterySessionEnergy from './BatterySessionEnergy';
 import CellBalanceCard from './CellBalanceCard';
 import BatteryCapacityCard from './BatteryCapacityCard';
 import EnergyUsageCard from './EnergyUsageCard';
@@ -19,7 +18,8 @@ import './theme.css';
 import TodayMetrics from './TodayMetrics';
 import ThemePicker from './ThemePicker';
 import OverviewBrief from './OverviewBrief';
-import SessionTrend from './SessionTrend';
+import BatterySessionRecords from './BatterySessionRecords';
+import ChartBoundary from './ChartBoundary';
 const Chart = lazy(() => import('./HistoryChart'));
 
 const modes: Record<string, string> = { online: '外部供电', charging: '电池充电中', battery: '电池供电', unknown: '状态待确认' };
@@ -55,16 +55,6 @@ function historyResolution(seconds: number) {
   const hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60), remainder = total % 60;
   const interval = [hours ? `${hours} 小时` : '', minutes ? `${minutes} ${remainder ? '分' : '分钟'}` : '', remainder ? `${remainder} 秒` : ''].filter(Boolean).join(' ');
   return `每 ${interval}统计，时间按本地显示。`;
-}
-
-class ChartBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed
-      ? <div className="chart-empty" role="status"><span>趋势图暂时无法加载，实时数据仍可查看。</span><button className="reload-chart" onClick={() => location.reload()}>重新加载页面</button></div>
-      : this.props.children;
-  }
 }
 
 async function fetchJson<T>(url: string, parentSignal: AbortSignal): Promise<T> {
@@ -104,71 +94,6 @@ function Metric({ icon, label, value, unit, note }: { icon: React.ReactNode; lab
   return <article className="metric"><div className="metric-label">{icon}{label}</div><div className="metric-value">{value}<span>{unit}</span></div><div className="muted">{note}</div></article>;
 }
 
-
-const batterySessionRanges = [
-  { days: 7, label: '7 天' }, { days: 30, label: '30 天' }, { days: 90, label: '90 天' },
-  { days: 180, label: '半年', title: '最近 180 天' }, { days: 365, label: '1 年', title: '最近 365 天' },
-];
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-function durationLabel(seconds: number | null | undefined) {
-  if (!isFiniteNumber(seconds)) return '—';
-  const total = Math.max(0, Math.floor(seconds));
-  const days = Math.floor(total / 86400);
-  const clock = [Math.floor(total / 3600) % 24, Math.floor(total / 60) % 60, total % 60].map(value => String(value).padStart(2, '0')).join(':');
-  return `${days ? `${days} 天 ` : ''}${clock}`;
-}
-function socLabel(value: number | null) { return isFiniteNumber(value) ? `${value.toFixed(1).replace(/\.0$/, '')}%` : '—'; }
-function SessionTime({ timestamp }: { timestamp: number }) {
-  const date = new Date(timestamp * 1000);
-  return <time className="session-time" dateTime={date.toISOString()}><span>{date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })}</span><span>{date.toLocaleTimeString('zh-CN', { hour12: false })}</span></time>;
-}
-function SessionStatus({ record, fresh }: { record: BatterySession; fresh: boolean }) {
-  const endNote = record.end_reason === 'offline' ? '采集中断' : record.end_reason === 'gap' ? '记录间断' : record.end_reason === 'context_changed' ? '设备或校准变化' : record.end_reason && record.end_reason !== 'external' ? '结束原因未确认' : '';
-  return <div className="session-statuses"><span className={`session-status ${record.status}`}>{record.status === 'complete' ? '完整' : record.status === 'ongoing' ? fresh ? '记录中' : '最后记录中' : '不完整'}</span>{!record.start_known && <span className="session-quality">缺失起点</span>}{endNote && <span className="session-quality">{endNote}</span>}{record.overlaps_boundary && <span className="session-quality">跨越范围边界</span>}</div>;
-}
-
-function BatterySessionRecords({ days, onDaysChange }: { days: number; onDaysChange: (days: number) => void }) {
-  const [data, setData] = useState<BatterySessions | null>(null);
-  const [selectedSession, setSelectedSession] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    setLoading(true); setError(false); setData(null);
-    return startVisiblePolling(async signal => {
-      try {
-        const next = await fetchJson<BatterySessions>(`/api/battery-sessions?days=${days}&limit=50`, signal);
-        if (!signal.aborted) { setData(next); setError(false); }
-      } catch { if (!signal.aborted) setError(true); }
-      finally { if (!signal.aborted) setLoading(false); }
-    }, () => 10000);
-  }, [days]);
-  const summary = data?.summary;
-  return <article className={`panel battery-sessions ${data?.records.length ? 'has-records' : ''}`} aria-labelledby="battery-sessions-heading">
-    <div className="panel-heading"><div><h3 id="battery-sessions-heading">电池供电记录</h3><p>供电切换、时长与能量估算 · 独立时间范围</p></div></div>
-    <div className="range session-range" role="group" aria-label="电池供电记录时间范围">{batterySessionRanges.map(range => <button key={range.days} type="button" title={range.title} aria-pressed={days === range.days} className={days === range.days ? 'active' : ''} onClick={() => onDaysChange(range.days)}>{range.label}</button>)}</div>
-    {loading ? <p className="session-empty" role="status">正在加载电池供电记录…</p> : <>
-      {error && <p className="notice" role="status">电池供电记录查询暂不可用，将自动重试。{data ? ' 以下保留最近返回的结果。' : ''}</p>}
-      {data && summary && <>
-        <div className="session-summary">
-          <div><span>已确认切入次数</span><strong>{summary.confirmed_starts}<small>次</small></strong><p>范围内确认观察到外部供电切入电池供电</p></div>
-          <div><span>已观测供电时长</span><strong>{durationLabel(summary.observed_duration_sec)}</strong><p>仅计范围内已观测的时段 · 时:分:秒</p></div>
-          <div><span>最近一次切入</span><strong className="session-latest">{data.records.length ? historyDate(data.records[0].start_ts) : '暂无记录'}</strong><p>最近 50 条内按时间排序</p></div>
-        </div>
-        <div className="session-summary-details"><span>完整 {summary.complete_count} 条</span><span>不完整 {summary.incomplete_count} 条</span><span>记录中 {summary.ongoing_count} 条</span></div>
-        <details className="session-scope"><summary>统计范围与记录方式</summary><p>完整记录电量净下降合计 {num(summary.soc_drop_pp, 1)} 个百分点，来自 {summary.soc_records} 条记录；不代表单次电量或循环次数。</p><p>{isFiniteNumber(data.recording_since) ? `开始记录于 ${historyDate(data.recording_since)}（本地时间），此前的供电过程不补算。` : '尚未开始记录，收到有效采集数据后自动记录。'}</p><p>当前范围共 {data.total_records} 条记录{data.has_more ? `，显示最近 ${data.records.length} 条` : ''}；跨越边界的行保留该次完整观测，汇总时长只计所选范围。</p><p>次数只表示已记录且确认的供电切换，不是电池循环次数。进行中的时长只计到最近一次采样；负下降值表示终点电量高于起点。</p><p>每行 Wh 为该次观测范围内的电池端能量估算，覆盖率以首末电池供电样本之间的时长为分母。会话完整、能量全覆盖与满电到截止的容量测试含义不同，不能据此反推满容量或健康百分比。</p></details><p className="session-semantics">完整记录不等于能量全覆盖；Wh 为已观测区间的电池端估算，不能据此推算容量或健康度。</p>{!data.capture_fresh && <p className="session-capture-note">采集暂不可用，时长、电量与能量仅截至最后一次记录。</p>}
-        {data.records.length ? <>
-
-          <div className="session-cards">{data.records.map(record => <details key={record.id} className="session-record" open={selectedSession === record.id}>
-            <summary onClick={event => { event.preventDefault(); setSelectedSession(value => value === record.id ? null : record.id); }}><span>{historyDate(record.start_ts)}</span><strong>{durationLabel(record.status === 'complete' ? record.duration_sec : record.observed_duration_sec)}</strong><span>{socLabel(record.start_soc)} → {socLabel(record.end_soc)}</span><SessionStatus record={record} fresh={data.capture_fresh && !error}/></summary>
-            <div className="session-detail"><dl><div><dt>开始观测</dt><dd><SessionTime timestamp={record.start_ts}/>{!record.start_known && <small>实际切入时间未知</small>}</dd></div><div><dt>结束 / 最近观测</dt><dd><SessionTime timestamp={record.end_ts ?? record.last_ts}/></dd></div><div><dt>电量净下降</dt><dd>{num(record.soc_drop_pp, 1)} 个百分点</dd></div></dl><BatterySessionEnergy energy={record.energy}/>
-            {selectedSession === record.id && <SessionTrend record={record}/>}
-            {selectedSession === record.id && <EventTimeline window={{ start: Math.max(0, record.start_ts - 60), end: (record.end_ts ?? record.last_ts) + 60 }}/>}</div>
-          </details>)}</div>
-        </> : <p className="session-empty">所选范围内暂无电池供电记录。</p>}
-      </>}
-    </>}
-  </article>;
-}
 
 function App() {
   const [view, setView] = useState<LiveView | null>(null);
@@ -293,7 +218,7 @@ function App() {
       </> : tab === 'energy' ? <EnergyUsageCard/> : tab === 'battery' ? <>
         <CellBalanceCard sample={s} report={view?.cell_balance} fresh={!!fresh} trendHours={hours} trendMetric={metric} onTrend={showCellTrend}/>
         <BatteryCapacityCard/>
-        <BatterySessionRecords days={sessionDays} onDaysChange={setSessionDays}/>
+        <BatterySessionRecords key={sessionDays} days={sessionDays} onDaysChange={setSessionDays}/>
         <EventTimeline/>
       </> : tab === 'updates' ? <DiagnosticsPanel updates live={view} liveFresh={!!fresh}/> : tab === 'calibration' ? <CalibrationSettings live={view} liveFresh={!!fresh} liveAge={age} /> : tab === 'hardware' ? <section className="hardware-page">
         <article className="hardware-intro"><div><h2>US3000 直流 UPS</h2><p>电池管理负责储能监测，电源转换负责供电。</p></div><div className="hardware-rating"><strong>120<span>W</span></strong><span>额定最大输出</span></div></article>
