@@ -1,88 +1,2347 @@
-/* Neutral dashboard surfaces with explicit semantic accents. */
-:root{--surface:#1c2024;--canvas:#121518;--soft:#242a30;--ink:#ecf0f3;--muted:#a4afb9;--line:#343b42;--lime:#79cfa9;--accent-blue:#69b7fa;--accent-green:#79cfa9;--accent-amber:#efb663;color:var(--ink);background:var(--canvas);color-scheme:dark}
-:root[data-theme=light]{--surface:#fff;--canvas:#f4f6f8;--soft:#edf1f4;--ink:#23313c;--muted:#5b6b78;--line:#dce3e8;--lime:#24734f;--accent-blue:#216ba6;--accent-green:#24734f;--accent-amber:#9b5b08;color-scheme:light}
-body,.shell{background:var(--canvas);color:var(--ink)}
-main{max-width:1640px;padding-inline:32px}
-.sidebar{background:var(--surface);border-color:var(--line)}
-.panel,.overview-summary{background:var(--surface);border-color:var(--line);border-radius:16px}
-.panel{padding:22px}.overview-summary{padding:0 22px 6px}
-.page-heading{margin:26px 0 22px;gap:16px;flex-wrap:wrap}.page-heading h1{margin-right:auto;font-size:28px;letter-spacing:-.5px}
-.theme-picker{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.theme-picker select{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-height:38px}
-nav button.selected{background:var(--soft);color:var(--lime)}
-.supply-status-row{border-color:var(--line);min-height:55px}.supply-state h2{font-size:16px}
-.overview-summary .primary-readings{grid-template-columns:repeat(4,minmax(0,1fr));padding:22px 0;gap:0}
-.primary-readings>.metric,.primary-readings>.soc-reading{border-color:var(--line);padding:0 22px}
-.primary-readings>.soc-reading{padding-left:0}.primary-readings .metric-value{font-size:38px;font-weight:650;letter-spacing:-1px;margin:10px 0 7px;color:var(--ink)}
-.primary-readings>.metric:nth-child(2) .metric-value{color:var(--accent-blue)}
-.primary-readings>.today-energy .metric-value{color:var(--accent-amber)}
-.primary-readings>.today-cost .metric-value{color:var(--accent-green)}
-.primary-readings .metric-label,.primary-readings .muted{color:var(--muted)}
-.primary-readings .metric-label svg{color:var(--muted)}
-.soc-track,.cell-track{background:var(--soft)}.soc-track>i,.cell-track>i{background:var(--accent-green)}
-.overview-summary .power-caption{border-color:var(--line);font-size:12px;padding-bottom:10px;color:var(--muted)}
-.telemetry-details>summary,.cell-more>summary{color:var(--muted)}
-.detail-grid{gap:18px;margin-top:18px;margin-bottom:18px}.detail-grid>.trend .chart{min-height:290px}
-.range{background:var(--soft);border-radius:9px;padding:4px}.range button{color:var(--muted);border-radius:6px}.range button.active{background:var(--surface);color:var(--lime);box-shadow:0 1px 4px #0002}
-.chart-controls select{background:var(--soft);border-color:var(--line);color:var(--ink);border-radius:8px}
-.cell-balance-delta strong{color:var(--ink)}.cell-balance .cell-reference-state{background:var(--soft);border-color:var(--line);color:var(--muted)}
-.cell-observation{background:var(--soft);border-color:var(--line)}
-.energy-usage,.battery-capacity{margin-bottom:18px}.overview-records+.event-timeline{margin-top:18px}
-.energy-summaries,.energy-day-detail,.energy-recorded-at{border-color:var(--line)}
-.energy-calendar-day{border-color:var(--line);border-radius:9px}.energy-calendar-day.is-selected{outline-color:var(--lime)}
-.energy-heat-0{background:var(--soft)}
-.energy-heat-1{background:#243a34}.energy-heat-2{background:#2b5144}.energy-heat-3{background:#336953}.energy-heat-4{background:#3d805f}.energy-heat-5{background:#47966f}
-:root[data-theme=light] .energy-heat-1{background:#edf6f0}:root[data-theme=light] .energy-heat-2{background:#dbeee1}:root[data-theme=light] .energy-heat-3{background:#bfe1cd}:root[data-theme=light] .energy-heat-4{background:#a0d0b5}:root[data-theme=light] .energy-heat-5{background:#82c09d}
-/* Existing diagnostic and detail surfaces share the light theme too. */
-[data-theme=light] :is(main,.sidebar) :is(p,span,small,dt,th,label,summary,figcaption,caption){color:var(--muted)}
-[data-theme=light] :is(main,.sidebar) :is(h1,h2,h3,h4,strong,dd,td){color:var(--ink)}
-[data-theme=light] :is(main,.sidebar) a{color:var(--lime)}
-[data-theme=light] :is(button,input,select,textarea){background-color:var(--soft);color:var(--ink);border-color:var(--line);color-scheme:light}
-[data-theme=light] :is(.panel,.metric,.cell-observation,.cell-reference-state,.usage-comparisons article,.capacity-progress,.capacity-stat){background-color:var(--surface);border-color:var(--line)}
-[data-theme=light] :is(.notice,.energy-recording-note,.power-alert,.cell-alert){background:#fff4df;border-color:#ddbd81;color:#74470a}
-[data-theme=light] :is(.notice,.power-alert,.cell-alert) :is(span,strong){color:#74470a}
-[data-theme=light] :is(.muted,.telemetry-note,.cell-balance-advice,.cell-current-note,.cell-note,.history-coverage summary){color:var(--muted)}
-[data-theme=light] .primary-readings .metric-value{color:var(--ink)}
-[data-theme=light] .primary-readings>.metric:nth-child(2) .metric-value{color:var(--accent-blue)}
-[data-theme=light] .primary-readings>.today-energy .metric-value{color:var(--accent-amber)}
-[data-theme=light] .primary-readings>.today-cost .metric-value{color:var(--accent-green)}
-[data-theme=light] .energy-calendar button{color:var(--ink)}
-[data-theme=light] .energy-calendar button span{color:var(--ink)}
-[data-theme=light] .energy-calendar button.is-selected{border-color:var(--lime)}
-[data-theme=light] .energy-chart-axis,[data-theme=light] .energy-chart-zero-label{fill:var(--muted)}
-[data-theme=light] .energy-chart-grid{stroke:var(--line)}
-[data-theme=light] .range button.active{background:var(--surface);color:var(--lime)}
-[data-theme=light] .brand{color:var(--ink)}
-@media(min-width:1800px){main{margin-right:auto}}
-@media(max-width:1100px){.overview-summary .primary-readings{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 0}.primary-readings>.metric:nth-child(2){border-right:0}.primary-readings>.today-energy{padding-left:0}}
-@media(max-width:760px){main{padding-inline:16px}.panel{padding:16px;border-radius:13px}.overview-summary{padding:0 16px 6px}.page-heading{margin:18px 0;gap:10px}.page-heading h1{font-size:24px}.page-heading .serial{display:none}.theme-picker>span{display:none}.overview-summary .primary-readings{gap:20px 0}.primary-readings>.metric,.primary-readings>.soc-reading{padding:0 12px}.primary-readings>.soc-reading,.primary-readings>.today-energy{padding-left:0}.overview-summary .primary-readings>.metric:last-child{grid-column:auto;border-top:0;padding:0 12px}.primary-readings .metric-value{font-size:30px}.detail-grid{gap:14px}.overview-records+.event-timeline{margin-top:14px}}
-body{--muted:inherit}
-[data-theme=light] nav button{background:transparent;color:var(--muted)}
-[data-theme=light] nav button.selected{background:var(--soft);color:var(--lime)}
-[data-theme=light] .cell-balance .cell-reference-state.good{background:#e7f3eb;color:#25623f;border-color:#bed9c8}
-[data-theme=light] .cell-balance .cell-reference-state.minor{background:#fff3d7;color:#7a570b;border-color:#e0cc98}
-[data-theme=light] .cell-balance .cell-reference-state.elevated{background:#fff0da;color:#8a5109;border-color:#e9c48a}
-[data-theme=light] .cell-balance .cell-reference-state.check{background:#ffe8e1;color:#9b3624;border-color:#e9b3a7}
-[data-theme=light] .cell-lowest-tag{background:var(--soft);color:var(--muted);border-color:var(--line)}
-[data-theme=light] :is(.cell-table th,.cell-table td,.cell-table tr,.session-table td,.session-table th){border-color:var(--line)}
-/* Page hierarchy and shared accessible surfaces. */
-.overview-trend{margin:18px 0}.brief-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:18px 0}.brief-grid p{line-height:1.7}.brief-number{font-size:30px;color:var(--accent-amber)}.brief-number small{font-size:14px}.management-nav{display:flex;gap:8px;margin-bottom:20px;width:fit-content;max-width:100%;flex-wrap:wrap}.management-nav button{padding:9px 14px}.capacity-index .capacity-collecting{font-size:23px;line-height:1.5}.comparison-unavailable{font-size:20px;font-weight:650;color:var(--accent-amber)}.usage-comparisons .comparison-secondary{font-size:20px;color:var(--muted)}.session-summary .session-latest{font-size:18px;line-height:1.7}.session-cards{display:grid;gap:10px}.session-record{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:14px}.session-record>summary{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;align-items:center;gap:12px;cursor:pointer}.session-record>summary:before{content:'＋ 供电详情';color:var(--muted);font-size:12px;grid-column:1/-1}.session-record[open]>summary:before{content:'− 收起详情'}.session-detail{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}.session-detail dl{display:flex;gap:24px;flex-wrap:wrap}.session-detail dd{margin:8px 0}.session-detail .chart{height:260px}.session-status.complete,.diag-status-ok{background:var(--soft);color:var(--accent-green);border-color:var(--line)}.session-status.incomplete,.session-status.ongoing,.diag-status-warning,.diag-status-error{background:var(--soft);color:var(--accent-amber);border-color:var(--line)}.session-statuses{flex-wrap:wrap}.coverage-detail{margin:14px 0;color:var(--muted);font-size:13px}.coverage-detail li{margin:7px 0}.calibration-editor>summary{font-size:16px;font-weight:600;padding:4px 0}.calibration-editor[open]>summary{margin-bottom:18px}.diag-card>summary{font-size:15px;font-weight:600}.diag-card[open]>summary{margin-bottom:16px}.anomaly-summary{border-color:var(--accent-amber)}
-:root[data-theme=light] :is(.session-summary,.session-scope,.session-record-count,.session-summary-details,.capacity-values,.capacity-reset-area,.usage-comparisons>article,.usage-cost,.calibration-values,.calibration-fields,.diag-system-grid,.diag-checks li,.timeline-list li){background:var(--surface);color:var(--ink);border-color:var(--line)}
-:root[data-theme=light] :is(.capacity-state,.capacity-progress-label,.capacity-timestamps,.energy-day-status,.energy-segment-badge,.session-quality,.diag-status-info,.diag-status-unknown,.calibration-badge){background:var(--soft);color:var(--muted);border-color:var(--line)}
-:root[data-theme=light] :is(table th,table td,details,dl>div){border-color:var(--line)}
-@media(max-width:850px){.brief-grid{grid-template-columns:1fr}.session-record>summary{grid-template-columns:1fr 1fr}.management-nav{width:100%}.management-nav button{flex:1;white-space:nowrap}.session-detail dl{gap:16px}.capacity-index .capacity-collecting{font-size:21px}}
-.management-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}.management-summary strong{display:block;font-size:17px;line-height:1.5;margin:12px 0}.management-summary p{font-size:12px;line-height:1.6}.calibration-assistant>summary{font-size:16px;font-weight:600;cursor:pointer}.calibration-assistant[open]>summary{margin-bottom:18px}.calibration-steps{grid-template-columns:1fr}.calibration-step>summary{font-size:15px;cursor:pointer;padding:6px 0}.calibration-step[open]>summary{margin-bottom:16px}.session-detail dl>div{display:block;min-width:150px}.session-detail select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}.capacity-index .capacity-collecting{font-weight:600}
-@media(max-width:1100px){.management-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.capacity-body{grid-template-columns:1fr}.capacity-values{grid-column:1}.capacity-index{display:block}.capacity-index>strong{text-align:left}.management-summary{grid-template-columns:1fr 1fr;gap:10px}.management-summary .panel{padding:14px}.calibration-steps{display:block}.calibration-step{margin-top:12px}}
-.session-events{padding:16px;margin:16px 0 0;background:var(--soft);border-color:var(--line)}.session-events h3{font-size:15px}.session-events .panel-heading{flex-wrap:wrap;gap:12px}.timeline-list time{color:var(--muted)}.timeline-list>li{border-color:var(--line)}
-.management-nav{display:grid;grid-template-columns:repeat(4,max-content);flex-direction:row}.management-nav button{width:auto;margin:0;justify-content:center}.diag-top-grid{display:flex;flex-direction:column}.diag-top-grid>.update-version-stack{order:2}.diag-checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px}.diag-connection-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.diag-connection-meta>div{display:block}.diag-connection-meta dd{margin:8px 0}.diag-card .diag-check-warning{display:none}
-[data-theme=light] main .diag-status-ok,[data-theme=light] main .session-status.complete{color:var(--accent-green)}
-[data-theme=light] main :is(.diag-status-error,.diag-status-warning,.session-status.incomplete,.session-status.ongoing){color:var(--accent-amber)}
-@media(max-width:900px){.diag-checks{grid-template-columns:repeat(2,minmax(0,1fr))}.diag-connection-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.management-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.diag-checks{grid-template-columns:1fr}.session-events{padding:12px}.session-record>summary{font-size:13px}}
-[data-theme=light] .energy-calendar-day:is(.energy-heat-3,.energy-heat-4,.energy-heat-5) .energy-calendar-value{color:var(--ink)}
-[data-theme=light] .energy-calendar-day.is-future{border-color:var(--line);color:var(--muted);background:var(--canvas)}
-[data-theme=light] main .comparison-unavailable{color:var(--accent-amber)}
-[data-theme=light] :is(.calibration-voltage,.calibration-step,.calibration-preview,.calibration-window,.calibration-existing-base,.calibration-sampling,.update-info,.update-warning,.update-health,.tariff-confirm){background:var(--soft);border-color:var(--line);color:var(--ink)}
-[data-theme=light] .diag-axis-label{fill:var(--muted)}[data-theme=light] .diag-grid-line{stroke:var(--line)}
-.usage-comparisons .comparison-unavailable{font-size:18px;line-height:1.5;color:var(--accent-amber);margin:10px 0}
+/* Precision Energy Instrument Design System (Dark & Light) */
+:root {
+  --canvas: #0c0f12;
+  --surface: #14191f;
+  --surface-2: #192028;
+  --soft: #1f2730;
+  --ink: #eef2f6;
+  --muted: #8b98a6;
+  --line: #252e38;
+  --line-strong: #354250;
+  --lime: #38d39f;
+  --accent-green: #38d39f;
+  --accent-blue: #56b8f5;
+  --accent-amber: #f0ad4e;
+  --accent-red: #f07167;
+  --green-soft: rgba(56, 211, 159, 0.14);
+  --blue-soft: rgba(86, 184, 245, 0.14);
+  --amber-soft: rgba(240, 173, 78, 0.14);
+  --red-soft: rgba(240, 113, 103, 0.14);
+  --topbar-bg: rgba(12, 15, 18, 0.84);
+  --chassis-top: #3e4954;
+  --chassis-mid: #2b343d;
+  --chassis-bot: #1f262d;
+  --bezel-top: #1a1f24;
+  --bezel-bot: #101317;
+  --stand-fill: #15191e;
+  --bp-grid: #27323d;
+  color: var(--ink);
+  background: var(--canvas);
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --canvas: #f2f5f7;
+  --surface: #ffffff;
+  --surface-2: #f7f9fb;
+  --soft: #e9eff4;
+  --ink: #14202b;
+  --muted: #596978;
+  --line: #dce3ea;
+  --line-strong: #c5d0db;
+  --lime: #0f8a62;
+  --accent-green: #0f8a62;
+  --accent-blue: #1470b5;
+  --accent-amber: #b4690e;
+  --accent-red: #c93b32;
+  --green-soft: rgba(15, 138, 98, 0.11);
+  --blue-soft: rgba(20, 112, 181, 0.11);
+  --amber-soft: rgba(180, 105, 14, 0.12);
+  --red-soft: rgba(201, 59, 50, 0.11);
+  --topbar-bg: rgba(242, 245, 247, 0.88);
+  --chassis-top: #8f9ba8;
+  --chassis-mid: #74818e;
+  --chassis-bot: #5c6875;
+  --bezel-top: #262d35;
+  --bezel-bot: #181d22;
+  --stand-fill: #232930;
+  --bp-grid: #cbd5df;
+  color-scheme: light;
+}
+
+body,
+.shell,
+#root {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+#root {
+  font-family: Inter, "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.5;
+}
+
+/* Override legacy sidebar shell with sticky Precision Topbar */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.skip-link {
+  z-index: 30;
+}
+
+#main-content,
+#cell-balance-heading,
+#running-trend-heading {
+  scroll-margin-top: 76px;
+}
+
+.topbar-inner {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 10px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+#root .topbar .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+
+.brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: contain;
+  background: transparent;
+}
+
+.brand-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.brand-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+  color: var(--muted);
+}
+
+.primary-nav {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.primary-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  min-height: 34px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.primary-nav button:hover {
+  color: var(--ink);
+}
+
+.primary-nav button.selected {
+  background: var(--surface);
+  color: var(--lime);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.live-badge.is-live .dot.green {
+  background: var(--accent-green);
+  box-shadow: 0 0 0 3px var(--green-soft);
+}
+
+.live-badge .dot.amber {
+  background: var(--accent-amber);
+}
+
+.header-clock {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.header-battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* Segmented ThemePicker */
+.theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.theme-picker button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  min-height: 30px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.theme-picker button:hover {
+  color: var(--ink);
+}
+
+.theme-picker button.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Main Container */
+main {
+  margin: 0 auto;
+  width: 100%;
+  max-width: 1380px;
+  padding: 0 28px 32px;
+}
+
+.page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 22px 0 18px;
+}
+
+.page-title-block h1 {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.page-subtitle {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.serial {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.serial span {
+  display: inline;
+  color: var(--ink);
+  font-weight: 500;
+  margin-left: 4px;
+}
+
+.management-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 0;
+}
+
+.management-nav button {
+  padding: 7px 14px;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.management-nav button.active {
+  background: var(--surface);
+  color: var(--lime);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* Panels & Shared Controls */
+.panel,
+.metric {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.panel {
+  padding: 20px;
+}
+
+.panel-heading h3,
+h3 {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.panel-heading p,
+.muted {
+  color: var(--muted);
+}
+
+.range {
+  display: inline-flex;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 9px;
+}
+
+.range button {
+  color: var(--muted);
+  background: transparent;
+  border-radius: 6px;
+  padding: 6px 10px;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.range button.active {
+  background: var(--surface);
+  color: var(--lime);
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.notice,
+.power-alert,
+.cell-alert,
+.anomaly-summary {
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border: 1px solid var(--accent-amber);
+  background: var(--amber-soft);
+  color: var(--ink);
+}
+
+.notice a,
+.anomaly-summary a,
+.power-caption a,
+.telemetry-note a,
+.brief-link,
+.today-coverage-meta a,
+.source-links a {
+  color: var(--lime);
+  font-weight: 500;
+}
+
+.power-alert {
+  border-left: 4px solid var(--accent-amber);
+}
+
+.cell-alert.check {
+  border-color: var(--accent-red);
+  background: var(--red-soft);
+}
+
+/* Overview Bento Grid */
+.overview-bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(290px, 0.95fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.hero-instrument {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px 14px;
+}
+
+.hero-instrument::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(520px 220px at 16% 0%, var(--green-soft), transparent 72%);
+  opacity: 0.7;
+}
+
+.hero-instrument[data-mode='charging']::before {
+  background: radial-gradient(520px 220px at 16% 0%, var(--blue-soft), transparent 72%);
+}
+
+.hero-instrument[data-mode='battery']::before {
+  background: radial-gradient(520px 220px at 16% 0%, var(--amber-soft), transparent 72%);
+}
+
+.hero-instrument[data-mode='stale']::before {
+  background: none;
+}
+
+.hero-instrument > * {
+  position: relative;
+  z-index: 1;
+}
+
+.supply-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  min-height: 0;
+}
+
+.supply-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.mode-pill.mode-online {
+  border-color: rgba(56, 211, 159, 0.35);
+  background: var(--green-soft);
+}
+
+.mode-pill.mode-charging {
+  border-color: rgba(86, 184, 245, 0.35);
+  background: var(--blue-soft);
+}
+
+.mode-pill.mode-battery {
+  border-color: rgba(240, 173, 78, 0.45);
+  background: var(--amber-soft);
+}
+
+.supply-age {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.power-calibration-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 32px;
+}
+
+.power-calibration-link:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+/* Live Hardware Power Flow SVG */
+.power-flow-hero {
+  margin: 14px 0 12px;
+  padding: 10px 8px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.power-flow-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.power-flow-compact {
+  display: none;
+}
+
+.flow-card {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.flow-card.card-battery {
+  stroke: var(--accent-amber);
+}
+
+.flow-node.is-inactive .flow-val {
+  fill: var(--muted);
+}
+
+.flow-kicker {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.7px;
+  fill: var(--muted);
+}
+
+.flow-title {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.flow-val {
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  fill: var(--accent-blue);
+}
+
+.flow-val.val-bat {
+  fill: var(--accent-amber);
+}
+
+.flow-terminal {
+  fill: var(--line-strong);
+}
+
+.flow-wire-bg {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.flow-wire-active {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.flow-wire-active.is-inactive {
+  stroke: none;
+}
+
+.flow-wire-active.is-flowing {
+  stroke-dasharray: 7 7;
+  animation: flow-dash 1.2s linear infinite;
+}
+
+.flow-wire-active.flow-ac {
+  stroke: var(--accent-green);
+}
+
+.flow-wire-active.flow-bat {
+  stroke: var(--accent-amber);
+}
+
+.flow-dot.dot-ac {
+  fill: var(--accent-green);
+}
+
+.flow-dot.dot-bat {
+  fill: var(--accent-amber);
+}
+
+.flow-dot.dot-off {
+  fill: var(--muted);
+}
+
+.flow-wire-label {
+  font-size: 10.5px;
+  fill: var(--muted);
+}
+
+.us3000-stand,
+.us3000-stand-base {
+  fill: var(--stand-fill);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.us3000-bezel {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.us3000-body {
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.us3000-chamfer {
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 1;
+}
+
+.us3000-port-recess {
+  fill: #0b0e11;
+  stroke: #404b56;
+  stroke-width: 0.9;
+}
+
+.us3000-port-pin {
+  fill: #8d99a6;
+}
+
+.us3000-btn-mark {
+  stroke: #a6b4c2;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.us3000-led.led-online {
+  fill: var(--accent-green);
+}
+
+.us3000-led.led-charging {
+  fill: var(--accent-blue);
+  animation: led-pulse 1.6s ease-in-out infinite;
+}
+
+.us3000-led.led-battery {
+  fill: var(--accent-amber);
+  animation: led-pulse 1.1s ease-in-out infinite;
+}
+
+.us3000-led.led-stale {
+  fill: var(--muted);
+  opacity: 0.5;
+}
+
+.us3000-wordmark {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  fill: #eef2f6;
+}
+
+.us3000-specmark {
+  font-size: 10px;
+  fill: #c6d0da;
+  font-variant-numeric: tabular-nums;
+}
+
+.us3000-bay {
+  fill: rgba(12, 15, 18, 0.55);
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1;
+}
+
+.us3000-cell-slot {
+  fill: rgba(255, 255, 255, 0.06);
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1;
+}
+
+.us3000-cell-slot.cell-fill-online {
+  fill: rgba(56, 211, 159, 0.22);
+  stroke: rgba(56, 211, 159, 0.55);
+}
+
+.us3000-cell-slot.cell-fill-charging {
+  fill: rgba(86, 184, 245, 0.24);
+  stroke: rgba(86, 184, 245, 0.65);
+}
+
+.us3000-cell-slot.cell-fill-battery {
+  fill: rgba(240, 173, 78, 0.24);
+  stroke: rgba(240, 173, 78, 0.65);
+}
+
+.us3000-cell-id {
+  font-size: 9px;
+  fill: #b8c4d0;
+}
+
+.us3000-cell-v {
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: #f5f7fa;
+  font-variant-numeric: tabular-nums;
+}
+
+.us3000-pack-meta {
+  font-size: 10.5px;
+  fill: #d5dee7;
+}
+
+.us3000-pack-volt {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.us3000-charge-arrow {
+  stroke: var(--accent-blue);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.flow-usb-line {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+}
+
+.flow-usb-pill {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.flow-usb-text {
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+@keyframes flow-dash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes led-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-wire-active.is-flowing,
+  .us3000-led.led-charging,
+  .us3000-led.led-battery {
+    animation: none;
+  }
+}
+
+/* Instrument Strip (3 cells inside hero) */
+.instrument-strip {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1.15fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.instrument-cell {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  min-width: 0;
+  text-align: left;
+}
+
+.instrument-cell .metric-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.instrument-cell .metric-label svg {
+  color: var(--lime);
+}
+
+.instrument-cell .metric-value {
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin: 8px 0 6px;
+  line-height: 1.15;
+}
+
+.instrument-power .metric-value {
+  color: var(--accent-blue);
+}
+
+.hero-instrument[data-mode='battery'] .instrument-power .metric-value {
+  color: var(--accent-amber);
+}
+
+.instrument-cell .metric-value span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 5px;
+}
+
+.instrument-cell .muted {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.soc-segments {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 2px;
+  height: 7px;
+  margin: 4px 0 8px;
+}
+
+.soc-segments i {
+  display: block;
+  border-radius: 1.5px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.soc-segments i.filled {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+}
+
+.hero-instrument[data-mode='battery'] .soc-segments i.filled {
+  background: var(--accent-amber);
+  border-color: var(--accent-amber);
+}
+
+.instrument-cells-btn {
+  container-type: inline-size;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.instrument-cells-btn:hover {
+  border-color: var(--lime);
+  background: var(--surface);
+}
+
+.instrument-cells-btn .metric-label {
+  justify-content: space-between;
+}
+
+.mini-tone {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mini-tone.tone-good {
+  color: var(--accent-green);
+  background: var(--green-soft);
+  border-color: rgba(56, 211, 159, 0.35);
+}
+
+.mini-tone.tone-minor,
+.mini-tone.tone-elevated {
+  color: var(--accent-amber);
+  background: var(--amber-soft);
+  border-color: rgba(240, 173, 78, 0.4);
+}
+
+.mini-tone.tone-check {
+  color: var(--accent-red);
+  background: var(--red-soft);
+  border-color: rgba(240, 113, 103, 0.45);
+}
+
+.mini-cell-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* 三列仪表和双栏概览都可能压窄电芯卡，按卡片可用宽度换行。 */
+@container (max-width: 212px) {
+  .mini-cell-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.mini-cell-grid > span {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 5px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-cell-grid small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.mini-cell-grid strong {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.power-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.power-caption > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.telemetry-details > summary {
+  padding: 6px 0;
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.telemetry-readings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 10px 0 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.telemetry-readings > div {
+  border: 0;
+  padding: 0;
+}
+
+.telemetry-readings dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.telemetry-readings dd {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  margin-top: 2px;
+}
+
+/* Right Side Today Panel */
+.overview-side {
+  display: flex;
+  flex-direction: column;
+}
+
+.today-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.today-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.today-panel-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.today-zone-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.today-metric-block {
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.today-metric-block .metric-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.today-metric-block .metric-value {
+  font-size: 32px;
+  font-weight: 650;
+  letter-spacing: -0.7px;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0 4px;
+  line-height: 1.15;
+}
+
+.today-energy .metric-value {
+  color: var(--accent-amber);
+}
+
+.today-cost .metric-value {
+  color: var(--accent-green);
+}
+
+.today-metric-block .metric-value span {
+  font-size: 13px;
+  color: var(--muted);
+  margin-left: 5px;
+}
+
+.today-metric-block .muted {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.today-coverage {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.today-coverage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.today-coverage-row strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-coverage-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.today-coverage-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-green);
+}
+
+.today-coverage-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Overview Brief Bento (3-up below hero) */
+.brief-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.brief-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+}
+
+.brief-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+}
+
+.brief-head h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.brief-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.brief-number {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.brief-number small {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.brief-session-val {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.brief-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.brief-pill.tone-good {
+  background: var(--green-soft);
+  color: var(--accent-green);
+  border-color: rgba(56, 211, 159, 0.35);
+}
+
+.brief-pill.tone-minor,
+.brief-pill.tone-elevated {
+  background: var(--amber-soft);
+  color: var(--accent-amber);
+  border-color: rgba(240, 173, 78, 0.4);
+}
+
+.brief-pill.tone-check {
+  background: var(--red-soft);
+  color: var(--accent-red);
+  border-color: rgba(240, 113, 103, 0.45);
+}
+
+.brief-card .muted {
+  margin: 0;
+  font-size: 12px;
+}
+
+.brief-link {
+  margin-top: auto;
+  padding-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+/* Trend Card Streamlined Controls */
+.overview-trend {
+  margin: 16px 0;
+}
+
+.trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.history-range {
+  margin-top: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.chart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.chart-controls select {
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 12.5px;
+}
+
+.export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.export-btn:hover {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.chart,
+.chart-empty {
+  height: 295px;
+}
+
+.history-coverage {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 6px;
+}
+
+.history-coverage summary {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 4S Cell Chambers (Battery Page) */
+.cell-chambers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 10px;
+}
+
+.cell-chamber {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-chamber.is-lowest {
+  border-color: rgba(86, 184, 245, 0.45);
+}
+
+.cell-chamber.cell-warning-row {
+  background: var(--amber-soft);
+  border-color: var(--accent-amber);
+}
+
+.cell-tone-check .cell-chamber.cell-warning-row {
+  background: var(--red-soft);
+  border-color: var(--accent-red);
+}
+
+.cell-chamber-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cell-chamber-id {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cell-chamber-slot {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.cell-lowest-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--accent-blue);
+  border: 1px solid rgba(86, 184, 245, 0.35);
+}
+
+.cell-chamber-voltage {
+  margin: 10px 0 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.cell-chamber-voltage strong {
+  font-size: 24px;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: -0.4px;
+}
+
+.cell-chamber-voltage small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cell-chamber .cell-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.cell-chamber .cell-track > i {
+  display: block;
+  height: 100%;
+  background: var(--accent-green);
+  border-radius: 999px;
+}
+
+.cell-dev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  margin-top: 10px;
+}
+
+.cell-dev-label {
+  color: var(--muted);
+}
+
+.cell-dev-row strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cell-dev-row strong.is-pos {
+  color: var(--accent-green);
+}
+
+.cell-dev-row strong.is-neg {
+  color: var(--accent-amber);
+}
+
+.cell-dev-rail {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--soft);
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.cell-dev-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.cell-dev-rail > i {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 999px;
+}
+
+.cell-dev-rail > i.is-pos {
+  background: var(--accent-green);
+}
+
+.cell-dev-rail > i.is-neg {
+  background: var(--accent-amber);
+}
+
+.cell-balance .cell-balance-delta strong {
+  color: var(--ink);
+}
+
+.cell-balance .cell-reference-state {
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.cell-balance .cell-reference-state.good {
+  background: var(--green-soft);
+  color: var(--accent-green);
+  border-color: rgba(56, 211, 159, 0.35);
+}
+
+.cell-balance .cell-reference-state.minor,
+.cell-balance .cell-reference-state.elevated {
+  background: var(--amber-soft);
+  color: var(--accent-amber);
+  border-color: rgba(240, 173, 78, 0.45);
+}
+
+.cell-balance .cell-reference-state.check {
+  background: var(--red-soft);
+  color: var(--accent-red);
+  border-color: rgba(240, 113, 103, 0.45);
+}
+
+.cell-observation,
+.cell-observation-complete {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.cell-observation progress {
+  background: var(--soft);
+  accent-color: var(--lime);
+}
+
+.cell-observation progress::-webkit-progress-bar {
+  background: var(--soft);
+}
+
+.cell-observation progress::-webkit-progress-value,
+.cell-observation progress::-moz-progress-bar {
+  background: var(--lime);
+}
+
+.cell-balance-advice,
+.cell-current-note,
+.cell-note,
+.cell-more summary {
+  color: var(--muted);
+}
+
+/* Hardware Profile & Blueprint */
+.hardware-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.hardware-hero,
+.spec-strip,
+.hardware-page > .panel:last-child {
+  grid-column: 1 / -1;
+}
+
+.hardware-intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 0 18px;
+}
+
+.hardware-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.hardware-badge {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.hardware-intro h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.hardware-intro p {
+  margin: 0;
+  max-width: 660px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hardware-ratings {
+  display: flex;
+  gap: 20px;
+  flex-shrink: 0;
+}
+
+.hardware-rating {
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  text-align: right;
+}
+
+.hardware-rating strong {
+  font-size: 32px;
+  line-height: 1.1;
+  color: var(--lime);
+}
+
+.hardware-rating strong span {
+  font-size: 15px;
+  margin-left: 4px;
+}
+
+.us3000-blueprint {
+  margin: 0;
+}
+
+.blueprint-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.bp-grid-dot {
+  fill: var(--bp-grid);
+}
+
+.bp-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--muted);
+}
+
+.bp-dim-line,
+.bp-dim-tick,
+.bp-callout-line {
+  stroke: var(--accent-blue);
+  stroke-width: 1;
+}
+
+.bp-dim-bg {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 0.8;
+}
+
+.bp-dim-text {
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--accent-blue);
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-stand {
+  fill: var(--stand-fill);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.bp-bezel {
+  fill: var(--bezel-top);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.bp-chassis {
+  fill: var(--chassis-mid);
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.bp-logo {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  fill: #eef2f6;
+}
+
+.bp-cell-cutaway {
+  fill: rgba(56, 211, 159, 0.14);
+  stroke: var(--accent-green);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.bp-cell-cap {
+  fill: var(--accent-green);
+}
+
+.bp-cell-text {
+  font-size: 10px;
+  font-weight: 600;
+  fill: #eef2f6;
+}
+
+.bp-cell-sub {
+  font-size: 8.5px;
+  fill: #c6d0da;
+}
+
+.bp-note {
+  font-size: 10.5px;
+  fill: #dbe4ed;
+}
+
+.bp-port {
+  fill: #0b0e11;
+  stroke: #566370;
+  stroke-width: 1;
+}
+
+.bp-port-pin {
+  fill: #9aa7b4;
+}
+
+.bp-led {
+  fill: var(--accent-green);
+}
+
+.bp-callout-text {
+  font-size: 11px;
+  fill: var(--ink);
+}
+
+.spec-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  border: 0;
+  padding: 0;
+}
+
+.spec-card {
+  padding: 16px 18px;
+}
+
+.spec-card strong {
+  font-size: 20px;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.spec-card span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hardware-page .panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hardware-page .panel h3 svg {
+  color: var(--lime);
+}
+
+.hardware-dl > div {
+  border-color: var(--line);
+}
+
+.hardware-dl dt {
+  color: var(--muted);
+  flex: 0 0 110px;
+}
+
+.hardware-dl dd {
+  color: var(--ink);
+}
+
+.protection-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.protection-pill {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--green-soft);
+  border: 1px solid rgba(56, 211, 159, 0.3);
+  color: var(--accent-green);
+  font-weight: 500;
+}
+
+.topology-row {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+
+/* Harmonize Secondary Surfaces across Dark & Light */
+.energy-usage,
+.battery-capacity,
+.battery-sessions,
+.event-timeline,
+.usage-analysis {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+.energy-summaries,
+.energy-day-detail,
+.energy-recorded-at,
+.energy-hour-details,
+.energy-method,
+.capacity-values,
+.capacity-details,
+.session-detail,
+.session-group-detail,
+.timeline-list > li {
+  border-color: var(--line);
+}
+
+.energy-summaries dt,
+.energy-zone-label,
+.energy-calendar th,
+.energy-day-totals span,
+.energy-day-coverage > div,
+.energy-detail-note,
+.energy-recorded-at,
+.energy-method p,
+.energy-calendar-legend {
+  color: var(--muted);
+}
+
+.energy-summaries dd,
+.energy-month-navigation h4,
+.energy-day-heading h4,
+.energy-day-totals strong,
+.energy-day-coverage strong,
+.capacity-index > strong,
+.capacity-values strong {
+  color: var(--ink);
+}
+
+.energy-month-buttons button {
+  background: var(--soft);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.energy-calendar-day {
+  border-color: var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.energy-calendar-day.is-selected {
+  border-color: var(--lime);
+  box-shadow: inset 0 0 0 1px var(--lime);
+}
+
+.energy-calendar-day.is-future {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.energy-calendar-value {
+  color: var(--ink);
+}
+
+.energy-heat-0 { background: var(--soft); }
+.energy-heat-1 { background: #19312a; }
+.energy-heat-2 { background: #1d463b; }
+.energy-heat-3 { background: #225e4d; }
+.energy-heat-4 { background: #26785f; }
+.energy-heat-5 { background: #2d9474; }
+
+:root[data-theme='light'] .energy-heat-1 { background: #e8f5ef; }
+:root[data-theme='light'] .energy-heat-2 { background: #cdebd9; }
+:root[data-theme='light'] .energy-heat-3 { background: #a8dcc0; }
+:root[data-theme='light'] .energy-heat-4 { background: #7cc9a1; }
+:root[data-theme='light'] .energy-heat-5 { background: #4eb484; }
+
+.energy-calendar-day:is(.energy-heat-3, .energy-heat-4, .energy-heat-5),
+.energy-calendar-day:is(.energy-heat-3, .energy-heat-4, .energy-heat-5) .energy-calendar-value {
+  color: #eef8f3;
+}
+
+:root[data-theme='light'] .energy-calendar-day:is(.energy-heat-3, .energy-heat-4, .energy-heat-5),
+:root[data-theme='light'] .energy-calendar-day:is(.energy-heat-3, .energy-heat-4, .energy-heat-5) .energy-calendar-value {
+  color: var(--ink);
+}
+
+.energy-chart-axis,
+.energy-chart-zero-label {
+  fill: var(--muted);
+}
+
+.energy-chart-grid {
+  stroke: var(--line);
+}
+
+.energy-hour-bar {
+  fill: var(--accent-green);
+}
+
+.energy-hour-partial {
+  fill: var(--accent-blue);
+  stroke: var(--accent-blue);
+}
+
+.energy-hour-zero {
+  stroke: var(--accent-green);
+}
+
+.energy-day-coverage progress,
+.capacity-observation progress {
+  background: var(--soft);
+  accent-color: var(--lime);
+}
+
+.energy-day-coverage progress::-webkit-progress-bar,
+.capacity-observation progress::-webkit-progress-bar {
+  background: var(--soft);
+}
+
+.energy-day-coverage progress::-webkit-progress-value,
+.capacity-observation progress::-webkit-progress-value {
+  background: var(--lime);
+}
+
+.energy-read-error,
+.energy-recording-note {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+/* Capacity, Sessions, Usage Analysis, Timeline, Calibration, Diagnostics */
+.capacity-state,
+.energy-day-status,
+.energy-segment-badge,
+.session-quality,
+.diag-status-info,
+.diag-status-unknown,
+.calibration-badge {
+  background: var(--soft);
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+.capacity-state.ready,
+.session-status.complete,
+.diag-status-ok {
+  background: var(--green-soft);
+  color: var(--accent-green);
+  border-color: rgba(56, 211, 159, 0.35);
+}
+
+.session-status.incomplete,
+.session-status.ongoing,
+.diag-status-warning,
+.diag-status-error {
+  background: var(--amber-soft);
+  color: var(--accent-amber);
+  border-color: rgba(240, 173, 78, 0.4);
+}
+
+.capacity-reset-confirmation,
+.tariff-confirm {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.capacity-reset-confirm,
+.calibration-primary,
+.update-button-primary {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #0b1410;
+  font-weight: 600;
+}
+
+.capacity-reset-button,
+.capacity-reset-cancel,
+.calibration-secondary,
+.diag-button,
+.update-button,
+.usage-analysis button,
+.event-timeline button {
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.calibration-fields select,
+.calibration-field input,
+.calibration-voltage select,
+.calibration-meter-field input,
+.usage-analysis input,
+.event-timeline textarea,
+.session-detail select,
+.update-key-input,
+.update-network select,
+.update-network input {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.calibration-voltage,
+.calibration-step,
+.calibration-preview,
+.calibration-sampling,
+.calibration-fill-notice,
+.update-service-note,
+.update-operation,
+.update-confirmation,
+.update-key-help code,
+.update-digest code,
+.session-record,
+.session-fragment,
+.session-events,
+.usage-comparisons article {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.calibration-step-title > span {
+  background: var(--green-soft);
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.calibration-step h4,
+.calibration-preview h4,
+.calibration-calculated strong,
+.calibration-preview-change > strong,
+.calibration-success,
+.update-versions dd,
+.diag-system-value,
+.diag-channel-values strong,
+.diag-values dd,
+.diag-checks strong {
+  color: var(--ink);
+}
+
+.diag-values dt,
+.diag-label,
+.diag-note,
+.diag-checks p,
+.update-note,
+.update-versions dt,
+.update-last-check,
+.update-operation p,
+.update-operation small {
+  color: var(--muted);
+}
+
+.diag-grid-line {
+  stroke: var(--line);
+}
+
+.diag-axis-label {
+  fill: var(--muted);
+}
+
+.session-record > summary {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.session-record > summary::before {
+  content: '＋ 供电详情';
+  color: var(--muted);
+  font-size: 12px;
+  grid-column: 1 / -1;
+}
+
+.session-record[open] > summary::before {
+  content: '− 收起详情';
+}
+
+.session-detail dl {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.session-detail dl > div {
+  display: block;
+  min-width: 150px;
+}
+
+.session-detail dd {
+  margin: 8px 0;
+  text-align: left;
+}
+
+.session-detail .chart {
+  height: 260px;
+}
+
+.comparison-unavailable {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent-amber);
+  margin: 8px 0;
+}
+
+.usage-comparisons .comparison-secondary {
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.timeline-list > li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.timeline-list > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+.diag-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+}
+
+.diag-checks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.diag-connection-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.diag-connection-meta > div {
+  display: block;
+}
+
+.diag-connection-meta dd {
+  margin: 6px 0;
+  text-align: left;
+}
+
+footer {
+  max-width: 1380px;
+  margin: 24px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1120px) {
+  .overview-bento {
+    grid-template-columns: 1fr;
+  }
+  .instrument-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cell-chambers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .spec-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diag-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  #main-content,
+  #cell-balance-heading,
+  #running-trend-heading {
+    scroll-margin-top: 138px;
+  }
+  .topbar-inner {
+    flex-wrap: wrap;
+    padding: 10px 18px;
+    gap: 10px;
+  }
+  .primary-nav {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .primary-nav button {
+    justify-content: center;
+    padding: 8px 6px;
+  }
+  .brief-grid {
+    grid-template-columns: 1fr;
+  }
+  .hardware-page {
+    grid-template-columns: 1fr;
+  }
+  .diag-checks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diag-connection-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  main {
+    margin-top: 0;
+    padding: 0 14px 24px;
+  }
+  .topbar-inner {
+    padding: 8px 14px;
+  }
+  .brand-sub,
+  .header-clock,
+  .theme-picker-text,
+  .serial {
+    display: none;
+  }
+  .primary-nav button {
+    font-size: 12px;
+    min-height: 40px;
+    padding: 6px 4px;
+    gap: 4px;
+  }
+  .primary-nav button svg {
+    width: 14px;
+    height: 14px;
+  }
+  .page-heading {
+    margin: 16px 0 14px;
+  }
+  .page-title-block h1 {
+    font-size: 21px;
+  }
+  .management-nav {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .management-nav button {
+    min-height: 40px;
+  }
+  .hero-instrument,
+  .today-panel,
+  .panel {
+    padding: 15px;
+  }
+  .power-flow-hero {
+    padding: 8px;
+  }
+  .power-flow-svg {
+    display: none;
+  }
+  .power-flow-compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+  .compact-flow-node {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .compact-flow-node strong {
+    color: var(--ink);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .compact-flow-node small {
+    font-size: inherit;
+  }
+  .compact-path-ac { color: var(--accent-green); }
+  .compact-path-battery { color: var(--accent-amber); }
+  .compact-path-off { color: var(--muted); }
+  .instrument-strip {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .telemetry-readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chart-controls {
+    flex-wrap: wrap;
+  }
+  .chart,
+  .chart-empty {
+    height: 240px;
+  }
+  .hardware-intro {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .hardware-ratings {
+    width: 100%;
+  }
+  .hardware-rating {
+    flex: 1;
+    text-align: left;
+  }
+  .session-record > summary {
+    grid-template-columns: 1fr 1fr;
+    font-size: 13px;
+  }
+  .diag-checks {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .shell:has(.header-battery) :is(#main-content, #cell-balance-heading, #running-trend-heading) {
+    scroll-margin-top: 175px;
+  }
+  .primary-nav button svg {
+    display: none;
+  }
+  .cell-chambers,
+  .spec-strip {
+    grid-template-columns: 1fr;
+  }
+  .mini-cell-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -38,11 +38,14 @@ type HistoryLine = { key: string; name: string; statistic: 'mean' | 'peak'; colo
 
 // Keep the backend's independent statistics intact: a delta peak is already
 // the maximum observed per-sample delta, not a difference of cell extrema.
-export function buildHistoryLines(history: History, metric: string): HistoryLine[] {
+export function buildHistoryLines(history: History, metric: string, light = false): HistoryLine[] {
   const keys = metric === 'cells' ? ['cell_1', 'cell_2', 'cell_3', 'cell_4'] : [metric];
+  const palette = light
+    ? ['#0f8a62', '#1470b5', '#7e3af2', '#b4690e']
+    : ['#38d39f', '#56b8f5', '#c084fc', '#f0ad4e'];
   const definitions: Omit<HistoryLine, 'data'>[] = metric === 'cell_delta_mv'
-    ? [{ key: metric, name: '压差均值', statistic: 'mean', color: '#4aa3ef' }, { key: metric, name: '压差峰值', statistic: 'peak', color: '#efb673' }]
-    : keys.map((key, index) => ({ key, name: `${labels[key]} · 均值`, statistic: 'mean', color: ['#4aa3ef', '#63bfab', '#d8a9f7', '#efb673'][index] }));
+    ? [{ key: metric, name: '压差均值', statistic: 'mean', color: palette[1] }, { key: metric, name: '压差峰值', statistic: 'peak', color: palette[3] }]
+    : keys.map((key, index) => ({ key, name: `${labels[key]} · 均值`, statistic: 'mean', color: palette[index] }));
   const points = [...history.points].filter(point => isNumber(firstSample(point)))
     .sort((a, b) => firstSample(a) - firstSample(b));
   // A long aggregation window must not turn a known multi-minute outage
@@ -123,35 +126,45 @@ export default function HistoryChart({ history, metric, unit }: { history: Histo
   useEffect(() => {
     if (!instance.current) return;
     const daily = history.resolution_sec >= 86400;
-    const lines = buildHistoryLines(history, metric);
+    const lines = buildHistoryLines(history, metric, light);
     instance.current.setOption({
       backgroundColor: 'transparent', useUTC: daily,
       tooltip: {
-        trigger: 'axis', renderMode: 'richText', backgroundColor: light ? '#ffffff' : '#22262b', borderColor: light ? '#d1dbe2' : '#3b4744',
-        textStyle: { color: light ? '#202830' : '#eef3ed', fontSize: 12, lineHeight: 18 }, confine: true,
+        trigger: 'axis', renderMode: 'richText',
+        axisPointer: { type: 'line', lineStyle: { color: light ? '#9fb0c0' : '#4a5868', type: 'dashed', width: 1 } },
+        backgroundColor: light ? '#ffffff' : '#192028', borderColor: light ? '#c5d0db' : '#354250',
+        textStyle: { color: light ? '#14202b' : '#eef2f6', fontSize: 12, lineHeight: 18 }, confine: true,
         formatter: (raw: unknown) => historyTooltip(raw, history, unit),
       },
-      legend: { data: lines.map(line => line.name), show: metric === 'cells' || metric === 'cell_delta_mv', top: 0, left: 'center', textStyle: { color: light ? '#52616f' : '#a9b5ac', fontSize: 12 }, itemWidth: 18, itemGap: 12 },
-      grid: { top: metric === 'cells' ? 58 : 38, left: 46, right: 18, bottom: 35 },
+      legend: { data: lines.map(line => line.name), show: metric === 'cells' || metric === 'cell_delta_mv', top: 0, left: 'center', textStyle: { color: light ? '#596978' : '#8b98a6', fontSize: 12 }, itemWidth: 18, itemGap: 12 },
+      grid: { top: metric === 'cells' ? 58 : 34, left: 48, right: 16, bottom: 32 },
       xAxis: {
         type: 'time', min: isNumber(history.requested_start) ? history.requested_start * 1000 : undefined,
         max: isNumber(history.requested_end) ? history.requested_end * 1000 : undefined,
-        axisLine: { lineStyle: { color: light ? '#a7b6bf' : '#343e3a' } },
+        axisLine: { lineStyle: { color: light ? '#c5d0db' : '#252e38' } },
         axisLabel: {
-          color: light ? '#52616f' : '#a5b2ab', hideOverlap: true, fontSize: 12,
+          color: light ? '#596978' : '#8b98a6', hideOverlap: true, fontSize: 11,
           ...(daily ? { formatter: (value: number) => new Date(value).toISOString().slice(0, 10) } : {}),
         }, splitLine: { show: false }, splitNumber: 4,
       },
       yAxis: {
         type: 'value', scale: metric === 'cells', max: metric === 'soc' ? 100 : undefined,
-        axisLabel: { color: light ? '#52616f' : '#a5b2ab' },
-        splitLine: { lineStyle: { color: light ? '#e0e5e8' : '#30363b', type: 'dashed' } },
+        axisLabel: { color: light ? '#596978' : '#8b98a6', fontSize: 11 },
+        splitLine: { lineStyle: { color: light ? '#e4ebf1' : '#222b35', type: 'dashed' } },
       },
       series: lines.flatMap(line => [{
         name: line.name, type: 'line', data: line.data, showSymbol: false, symbolSize: 5,
         connectNulls: false, smooth: false, itemStyle: { color: line.color },
-        lineStyle: { width: line.statistic === 'peak' ? 1.75 : 2, type: line.statistic === 'peak' ? 'dashed' : 'solid', color: line.color },
-        areaStyle: lines.length === 1 ? { opacity: .07, color: line.color } : undefined,
+        lineStyle: { width: line.statistic === 'peak' ? 1.6 : 2, type: line.statistic === 'peak' ? 'dashed' : 'solid', color: line.color },
+        areaStyle: lines.length === 1 ? {
+          color: {
+            type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: `${line.color}30` },
+              { offset: 1, color: `${line.color}02` },
+            ],
+          },
+        } : undefined,
       }, {
         // Preserve isolated observations that cannot form a line across a gap.
         name: line.name, type: 'scatter', symbolSize: 4, itemStyle: { color: line.color },
