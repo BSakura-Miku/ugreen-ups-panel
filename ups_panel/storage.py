@@ -1,13 +1,16 @@
 """Bounded SQLite aggregates: 10 seconds/7 days, 60 seconds/90 days, UTC days/365 days."""
 import copy
+import hashlib
 import json
 import math
+from collections import OrderedDict
+from contextlib import contextmanager, nullcontext
 from datetime import datetime
-from contextlib import contextmanager
 from functools import wraps
+from itertools import groupby
 from pathlib import Path
 import sqlite3
-from threading import RLock
+from threading import Lock, RLock
 import time
 
 from .power import finite_number
@@ -21,6 +24,7 @@ CONTEXT_FIELDS = ('calibration_profile', 'calibration_revision', 'calibration_co
                   'ac_estimate_quality', 'battery_estimate_quality', 'formula_version', 'decoder_version',
                   'calibration_schema', 'ac_voltage_nominal_v')
 MAX_PENDING_BUCKETS = 4096
+MAX_HISTORY_GROUPS = 2048
 DAY = 86400
 
 
@@ -59,9 +63,48 @@ def combine(old, new):
     return result
 
 
+def _history_metrics(payloads, cache):
+    """Reduce in source order. Only the ordered metric JSON affects these three maps."""
+    digest = None
+    if cache is not None:
+        # A raw NUL is invalid in JSON, so record boundaries are unambiguous.
+        if any('\0' in value for value in payloads):
+            raise ValueError('Invalid metric JSON')
+        digest = hashlib.sha256('\0'.join(payloads).encode()).digest()
+        if digest in cache:
+            cache.move_to_end(digest)
+            return tuple(part.copy() for part in cache[digest])
+
+    totals = {}
+    for payload in payloads:
+        for name, value in json.loads(payload).items():
+            current = totals.get(name)
+            if current is None:
+                totals[name] = value
+            else:
+                current[0] += value[0]
+                current[1] += value[1]
+                if value[2] < current[2]:
+                    current[2] = value[2]
+                if value[3] > current[3]:
+                    current[3] = value[3]
+    result = ({k: v[2] for k, v in totals.items()},
+              {k: v[3] for k, v in totals.items()},
+              {k: round(v[0] / v[1], 4) for k, v in totals.items()})
+    if cache is not None:
+        # Bound retained output even when many contexts split a time bucket.
+        if len(cache) >= MAX_HISTORY_GROUPS:
+            cache.popitem(last=False)
+        cache[digest] = tuple(part.copy() for part in result)
+    return result
+
+
 class Store:
     def __init__(self, path):
         self._lock = RLock()
+        # Independent of the ingestion lock. Only long minute queries queue here.
+        self._history_lock = Lock()
+        self._history_cache = OrderedDict()
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
@@ -338,32 +381,35 @@ class Store:
         resolution = 10 if hours <= 24 and retention_age + hours <= 168 else 60 if hours <= 2160 and retention_age + hours <= 2160 else DAY
         stride = max(resolution, math.ceil(hours * 3600 / 1200 / resolution) * resolution)
         start_bucket = math.floor(requested_start / DAY) * DAY if resolution == DAY else requested_start
-        merged = {}
-        with self.connect() as db:
-            # The minute tier may contain 129,600 rows per context. Consume its
-            # indexed range without retaining every encoded row alongside the
-            # much smaller response. Keep source order and weighted sums intact.
+        cache = self._history_cache if resolution == 60 and hours >= 30 * 24 else None
+        guard = self._history_lock if cache is not None else nullcontext()
+        result = []
+        with guard, self.connect() as db:
+            # Re-read one WAL snapshot, including both moving edges. Keep only one
+            # output interval of raw JSON and reuse reductions for unchanged input.
             rows = db.execute('SELECT bucket,first,last,count,mode,metrics,context FROM samples WHERE resolution=? AND bucket>=? AND bucket<=? ORDER BY bucket,first',
                               (resolution, start_bucket, now))
-            for bucket, first, last, count, mode, values, context in rows:
-                key = (int(bucket // stride * stride), mode, context)
-                item = merged.get(key)
-                if item is None:
-                    item = merged[key] = {'timestamp': key[0], 'first': first, 'last': last, 'count': 0,
-                                          'mode': mode, 'context': json.loads(context), 'metrics': {}}
-                item['first'] = min(item['first'], first)
-                item['last'] = max(item['last'], last)
-                item['count'] += count
-                item['metrics'] = combine(item['metrics'], json.loads(values))
-        result = []
-        for item in merged.values():
-            item['min'] = {k: v[2] for k, v in item['metrics'].items()}
-            item['max'] = {k: v[3] for k, v in item['metrics'].items()}
-            item['values'] = {k: round(v[0] / v[1], 4) for k, v in item.pop('metrics').items()}
-            item['bucket_start'] = item['timestamp']
-            item['bucket_end'] = item['timestamp'] + stride
-            item['partial_range'] = item['bucket_start'] < requested_start or item['bucket_end'] > now
-            result.append(item)
+            for timestamp, interval in groupby(rows, key=lambda row: int(row[0] // stride * stride)):
+                groups = {}
+                for _, first, last, count, mode, values, context in interval:
+                    key = (mode, context)
+                    item = groups.get(key)
+                    if item is None:
+                        item = groups[key] = {'timestamp': timestamp, 'first': first, 'last': last,
+                                              'count': 0, 'mode': mode, 'context': json.loads(context),
+                                              'payloads': []}
+                    if first < item['first']:
+                        item['first'] = first
+                    if last > item['last']:
+                        item['last'] = last
+                    item['count'] += count
+                    item['payloads'].append(values)
+                for item in groups.values():
+                    item['min'], item['max'], item['values'] = _history_metrics(item.pop('payloads'), cache)
+                    item['bucket_start'] = timestamp
+                    item['bucket_end'] = timestamp + stride
+                    item['partial_range'] = timestamp < requested_start or timestamp + stride > now
+                    result.append(item)
         return {'resolution_sec': stride, 'requested_start': requested_start, 'requested_end': now,
                 'available_start': min((item['first'] for item in result), default=None),
                 'available_end': max((item['last'] for item in result), default=None),

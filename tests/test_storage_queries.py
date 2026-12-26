@@ -99,3 +99,58 @@ def test_history_reader_does_not_block_flush_and_keeps_one_committed_snapshot(tm
     assert record['status'] == 'complete'
     assert record['energy']['interval_count'] == 2
     assert record['energy']['estimate_wh'] == pytest.approx(160 / 3600)
+
+
+def test_long_history_rechecks_payloads_and_metadata_without_sharing_results(tmp_path):
+    store = Store(tmp_path / 'history.db')
+    start = 6480 * 200000
+    now = start + 600
+    old = '{"revision":"a"}'
+    new = '{"revision":"b"}'
+    with store.connect() as db:
+        db.executemany('INSERT INTO samples VALUES(?,?,?,?,?,?,?,?)', [
+            (60, start, start+1, start+8, 3, 'online', '{"soc":[30,3,9,11],"cell_1":[4,1,4,4]}', old),
+            (60, start, start+9, start+12, 1, 'battery', '{"soc":[8,1,8,8]}', old),
+            (60, start+60, start+61, start+65, 1, 'online', '{"soc":[18,1,18,18]}', old),
+            (60, start+60, start+66, start+68, 1, 'online', '{"soc":[18,1,18,18]}', new),
+        ])
+
+    def read():
+        return store.history(2160, now=now)['points']
+
+    points = read()
+    assert [(p['mode'], p['context']['revision'], p['count']) for p in points] == [
+        ('online', 'a', 4), ('battery', 'a', 1), ('online', 'b', 1)]
+    assert points[0]['values'] == {'soc': 12, 'cell_1': 4}
+    assert points[0]['min']['soc'] == 9 and points[0]['max']['soc'] == 18
+    # Mutating either a fresh or cached result must not contaminate future reads.
+    expected = json.dumps(points)
+    for result in (points, read()):
+        for field in ('values', 'min', 'max', 'context'):
+            result[0][field].clear()
+        assert json.dumps(read()) == expected
+    with store.connect() as db:
+        db.execute('UPDATE samples SET metrics=? WHERE bucket=? AND context=?',
+                   ('{"soc":[22,1,22,22]}', start+60, old))
+        db.execute("UPDATE samples SET last=last+1 WHERE mode='battery'")
+    updated = read()
+    assert updated[0]['values']['soc'] == 13 and updated[0]['max']['soc'] == 22
+    assert updated[1]['last'] == start+13
+    assert updated[2]['values']['soc'] == 18
+
+
+def test_long_history_cache_respects_moving_edges_and_eviction(tmp_path, monkeypatch):
+    monkeypatch.setattr('ups_panel.storage.MAX_HISTORY_GROUPS', 2)
+    store = Store(tmp_path / 'history.db')
+    start = 6480 * 200000
+    end = start + 90 * DAY
+    with store.connect() as db:
+        for i, t in enumerate((start, start+60, start+DAY, start+2*DAY, end, end+60)):
+            db.execute('INSERT INTO samples VALUES(?,?,?,?,?,?,?,?)',
+                       (60, t, t+1, t+3, 1, 'online', json.dumps({'soc': [i,1,i,i]}), '{}'))
+    for now, expected in [(end, [0.5,2,3,4]), (end+60, [1,2,3,4.5]), (end, [0.5,2,3,4])]:
+        data = store.history(2160, now=now)
+        assert [p['values']['soc'] for p in data['points']] == expected
+        assert data['available_start'] == now - 90 * DAY + 1
+        assert data['available_end'] == now + 3
+        assert len(store._history_cache) == 2
