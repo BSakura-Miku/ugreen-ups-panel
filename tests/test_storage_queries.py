@@ -154,3 +154,28 @@ def test_long_history_cache_respects_moving_edges_and_eviction(tmp_path, monkeyp
         assert data['available_start'] == now - 90 * DAY + 1
         assert data['available_end'] == now + 3
         assert len(store._history_cache) == 2
+
+
+def test_long_history_reuses_a_full_scan_split_by_mode_and_calibration(tmp_path, monkeypatch):
+    store = Store(tmp_path / 'history.db')
+    end = 6480 * 200000
+    # Three distinct readings per output interval, each with a different group.
+    groups = [('online', '{"revision":1}'), ('battery', '{"revision":1}'), ('online', '{"revision":2}')]
+    with store.connect() as db:
+        for i in range(1200):
+            bucket = end - (i + 1) * 6480
+            for j, (mode, context) in enumerate(groups):
+                value = i * 3 + j
+                db.execute('INSERT INTO samples VALUES(?,?,?,?,?,?,?,?)',
+                           (60, bucket, bucket + j, bucket + j, 1, mode,
+                            json.dumps({'metric': [value, 1, value, value]}), context))
+    first = store.history(2160, end)
+    assert len(first['points']) == 3600
+    loads = json.loads
+
+    def check_payload(raw, *args, **kwargs):
+        assert '"metric"' not in raw, 'Unchanged metric group was evicted during the scan'
+        return loads(raw, *args, **kwargs)
+
+    monkeypatch.setattr(json, 'loads', check_payload)
+    assert store.history(2160, end) == first

@@ -24,7 +24,9 @@ CONTEXT_FIELDS = ('calibration_profile', 'calibration_revision', 'calibration_co
                   'ac_estimate_quality', 'battery_estimate_quality', 'formula_version', 'decoder_version',
                   'calibration_schema', 'ac_voltage_nominal_v')
 MAX_PENDING_BUCKETS = 4096
-MAX_HISTORY_GROUPS = 2048
+# Mixed modes and calibration changes can more than double the ~1,200
+# time windows. Keep room for a complete long scan to avoid cyclic eviction.
+MAX_HISTORY_GROUPS = 4096
 DAY = 86400
 
 
