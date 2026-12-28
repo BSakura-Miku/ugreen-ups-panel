@@ -1,28 +1,24 @@
 # <img src="frontend/src/assets/us3000-logo.png" width="32" height="32" alt=""> UGREEN US3000 Power Monitor
 
-[简体中文](README.md) · **English** | [Install](#prerequisites) · [Update](#update) · [Calibration](#web-power-calibration)
+[简体中文](README.md) · **English**
 
-Use your browser to monitor a UGREEN US3000 connected to a Linux NAS. See the current power path, battery charge and voltage spread across four cells. After an outage, check how long the battery powered your NAS and how much charge it used.
+[Install](#prerequisites) · [Update](#update) · [Calibration](#web-power-calibration)
 
-A Linux host collector uses usbmon to passively observe the existing UPS driver's traffic. Docker Compose runs the web dashboard. **The NAS's own UPS service retains control of power-loss protection and shutdown.**
+A community dashboard for the UGREEN US3000 UPS. A read-only collector runs on your Linux NAS and Docker hosts the dashboard. Your NAS retains control of power-loss protection and shutdown.
+
+The interface and most guides are in Simplified Chinese.
 
 ![Power overview showing the adapter powering the NAS through the US3000, 95% charge, a 4 mV cell spread, and today's estimated electricity use and cost](docs/assets/dashboard-demo.png)
 
-*Screenshots show the main branch with simulated data, example calibration settings and an electricity rate. Power estimation is off by default. The interface and detailed documentation are primarily in Simplified Chinese.*
-
 <details>
-<summary><strong>Energy analysis</strong> · View 12 months of electricity use, recording coverage and cost</summary>
-
-March and April show similar totals, but March has a gap in the record. Hatched bars indicate less than 99.5% coverage. Select a month in the table to open its calendar and check which hours are missing.
+<summary>Energy use over the last 12 months</summary>
 
 ![Monthly grid electricity use and costs, with hatched bars for March, August and December](docs/assets/energy-demo.png)
 
 </details>
 
 <details>
-<summary><strong>Battery and power</strong> · Inspect four cell readings and compare three discharges</summary>
-
-As charge fell from 90% to 80%, the first qualifying discharge delivered an estimated 4.28 Wh. The last three discharges under similar loads had a median of 4.18 Wh, or **97.7%** of that baseline. This ratio cannot tell you how much of the original battery capacity remains.
+<summary>Cell voltages and relative capacity</summary>
 
 ![Four cell voltages, a 4 mV spread and a relative capacity comparison with estimated energy, average load and coverage for each discharge](docs/assets/battery-demo.png)
 
@@ -30,20 +26,11 @@ As charge fell from 90% to 80%, the first qualifying discharge delivered an esti
 
 ## Features
 
-| View | What you can do |
-| --- | --- |
-| Power overview | Check external power, charging and battery operation. Compare up to a year of charge, voltage and power trends with supply changes. Export averages, minima and maxima as CSV. |
-| Energy analysis | Open a month from the 12-month view, then select a day to see hourly average power. Compare equivalent periods and estimate costs using the rate in effect each day. |
-| Battery and power | Review start and end charge, observed duration and estimated discharge energy for each session. Expand nearby trends and events. Inspect cell voltage spread, recent discharges and archived capacity baselines. |
-| Device management | Calibrate power step by step. Check private USB reports, NUT and history writes separately. Download filtered diagnostics. With the optional host updater, install or roll back collector releases. |
-
-**Reading the numbers**
-
-- [Electricity statistics](docs/energy-usage.md) use Beijing time (UTC+08:00). The AC input estimate includes adapter losses, the UPS itself and recharging. Gaps stay blank and battery discharge is counted separately. The high-coverage daily average includes only completed days with at least 99.5% coverage.
-- [Cell voltage guidance](docs/battery-observation.md) requires 30 minutes of continuous standby and at least 2 minutes in the same voltage band. Discharge energy estimates require a separate battery gain. [Relative capacity](docs/battery-capacity.md) compares observations within one calibration period and cannot establish factory state of health (SOH).
-- [Diagnostics](docs/diagnostics.md) can plot and export raw A/B bytes. Their meaning remains unverified, so the dashboard assigns neither temperature units nor sensor locations.
-
-This community project is independent of UGREEN and has no manufacturer certification.
+- **Live readings** — Power source, charge level, input and output voltages, and cell voltage spread
+- **Energy use** — Daily calendar, period comparisons and estimated costs
+- **Battery sessions** — Duration, estimated discharge energy and relative capacity
+- **History** — Up to a year of trends, an event timeline and CSV export
+- **Device management** — Power calibration, diagnostics and collector updates
 
 ## Prerequisites
 
@@ -75,15 +62,11 @@ Successful installation starts the collector and enables it at boot.
 
 ## Update
 
-**When upgrading to v0.15.0, update both the dashboard image and the host collector for the full set of improvements.** Existing history and calibration settings carry over. If you already use web updates, you can keep a compatible host updater. See the [changelog](CHANGELOG.md) for earlier releases.
+For v0.15.0, we recommend updating both the dashboard and the collector. [Back up the database and calibration settings](docs/architecture.md#备份与维护) first.
 
-**[Update the collector from the dashboard](docs/collector-update.md) (optional).** Install the separate host updater once and add its local socket-directory mount. Then enter the management key under Device management → Versions and updates to check, install and roll back compatible collector releases. An existing v0.8.0 collector is a supported starting point; dashboard images still update through Docker.
+If you enabled [web updates](docs/collector-update.md), use your management key under **设备管理 → 版本与更新** to update the collector. Update the dashboard image through Docker and the [host updater](docs/collector-update.md#更新宿主更新服务) separately.
 
-If web updates are already enabled, follow the [update and verification steps](docs/collector-update.md#日常操作) without repeating the initial setup. “检查更新” only checks releases; choose “查看并更新” and then “确认安装此版本” to install. Dashboard, collector, and updater service versions do not need to match.
-
-Web updates replace only the collector. To enable the new local-source checks, runtime-identity checks and calibration preflight, [update the host updater service itself](docs/collector-update.md#更新宿主更新服务) from the command line. Older updater services remain compatible, but the page explicitly reports that full preflight is unavailable. After installation, check installed source, the running version, calibration readiness and history writes separately.
-
-The following is the manual alternative. Complete diagnostics need a v0.8.0 or newer host collector. Follow the [backup instructions](docs/architecture.md#备份与维护) first. Replace the paths below with your existing deployment path and keep the original Compose project name; add `-p original-project-name` consistently if you previously set a custom name. Temporary source files are removed afterward; existing `data` and `docker-compose.yaml` are retained. Older collectors remain compatible with existing telemetry; new environment, version, and some system fields display as unknown.
+To update both the collector and dashboard from the NAS terminal, adjust the paths below. If you set a custom Compose project name, add `-p original-project-name` to each Compose command.
 
 ```sh
 (
@@ -98,54 +81,45 @@ The following is the manual alternative. Complete diagnostics need a v0.8.0 or n
 )
 ```
 
-The default image is `bsakuramiku/ugreen-ups-panel:latest`; see [release notes](https://github.com/BSakura-Miku/ugreen-ups-panel/releases). Older collectors cannot read the new calibration format. A rollback also requires a compatible configuration; see [calibration upgrades and rollback](docs/calibration.md#升级与回滚).
+Check the running versions, calibration status and new history entries. Rolling back the collector requires [compatible calibration settings](docs/calibration.md#升级与回滚).
 
 ## Web power calibration
 
-Open **设备管理 → 功率校准** to view the active configuration, coefficients, and formulas. The assistant offers these steps:
+Power estimation is off by default. Have a smart plug or power meter ready and open **设备管理 → 功率校准**.
 
-1. **Confirm the adapter voltage.** The page suggests `12/19/20 V` from the adapter input reading, but requires your confirmation. UPS output voltage is not used for this selection.
-2. **Calibrate the AC baseline.** With stable external power and no charging, collect 30 seconds of telemetry, then enter the matching AC reading in watts from your smart plug or power meter. This step can be saved on its own to enable estimates while not charging.
-3. **Add charging compensation later.** When the UPS naturally enters charging mode, collect another window and enter its matching AC reading. Leave uncalibrated charging and battery coefficients empty.
-
-Each window needs at least 12 distinct readings. Missing data, mode changes, or more than 10% variation in relevant raw readings require another window. Save the calculated settings and wait for collector confirmation. AC readings are entered manually; the assistant does not connect to HA, switch the plug, or initiate a power interruption.
-
-The default remains `none`; `local-19v-v1` and `custom` are also available. The development preset retains its original 19 V scope and cannot be used for 12 V. Custom AC estimates require input within ±1 V of the selected voltage and use 8-second smoothing. They always remain independently unverified. See [power calibration](docs/calibration.md) for coefficient limits, partial configurations, and model evidence.
-
-For a 12 V adapter, select `custom` and confirm `12 V`; no extra profile name is needed. A disabled save button explains calibration-path, file-access, compatibility or stale-sample issues. Unknown configurations do not reuse coefficients or assume 19 V. Invalid calibration pauses the affected power estimates and energy accumulation while valid raw telemetry, including charge percentage and voltages, continues to display and record.
+1. Confirm the adapter input voltage (12, 19 or 20 V). Choose `custom` for 12 V.
+2. With a steady load on external power and the battery idle, sample for 30 seconds. Enter the AC reading in watts for the same period.
+3. Save and wait for the collector to confirm. You can add charging compensation the next time the battery recharges. Leave uncalibrated coefficients blank.
 
 ## Configuration and data
 
-- The default port is `9086`. To change the port or image version, edit `docker-compose.yaml`, then run `docker compose up -d`.
-- Compose automatically reads `docker-compose.yaml`; the top-level `name` field is optional. By default, the project name comes from the deployment directory, so the steps above use `ugreen-ups-panel`.
-- History lives in `./data/history.sqlite`, and web calibration settings live in `./data/calibration.json`. Both survive container recreation. Keep and back up the whole `data` directory.
-- History retains 10-second aggregates for 7 days, minute aggregates for 90 days, and daily aggregates for 365 days. Upgrading builds daily aggregates from the older records still present in the database; previously expired and deleted records cannot be recovered.
-- The container reads host snapshots through a read-only mount. The collector runs alongside the existing UPS service.
-
-See [architecture](docs/architecture.md) for data flow, history storage, and backup details.
+- Edit `docker-compose.yaml` to change the port or image version, then run `docker compose up -d`.
+- History and calibration settings live in `./data/history.sqlite` and `./data/calibration.json`. Back up the entire `data` directory.
+- [History](docs/STORAGE.md) keeps 10-second, minute and daily summaries for 7, 90 and 365 days respectively.
 
 <a id="non-root"></a>
 
 ## Container user and data-directory permissions
 
-The default Compose file sets `user: "0:0"` under `panel`, running the dashboard as root inside the container to accommodate bind-mounted `data` directories and existing SQLite files on some NAS systems. Unwritable directories or files can cause SQLite “unable to open database” or read-only errors; the dashboard itself does not require root, and this default addresses write access to the actual data directory.
+Compose runs the dashboard as root inside the container so it can write to SQLite on NAS storage. Mount only the required directories and keep collector snapshots read-only. The dashboard needs no privileged mode, USB mapping or `docker.sock`.
 
-The image itself still defaults to `10001:10001`; Compose's [`user`](https://docs.docker.com/reference/compose-file/services/#user) overrides only the dashboard container's process user. Collector snapshots remain mounted read-only. The dashboard needs no `privileged` mode, USB device mapping, or `docker.sock` mount. Root has greater ability to modify writable mounted files, so a bad mount configuration can affect host files and other services. It is not an absolute safety guarantee; keep mounts narrowly scoped. See [Docker's bind-mount considerations](https://docs.docker.com/engine/storage/bind-mounts/#considerations-and-constraints) and [security notes](SECURITY.md).
+<details>
+<summary>Change the container user and adjust existing data permissions</summary>
 
-All Compose commands in this section must use the original deployment's project name. If the UGOS GUI or `-p` set a name different from the directory name, consistently use `sudo docker compose -p original-project-name ...`, including for `config`, `stop`, and `up`, so these operations target the original dashboard.
+Use your original project directory. If you set a custom project name in UGOS or on the command line, add `-p original-project-name` to every Compose command.
 
-To adopt this default in an existing deployment, add `user: "0:0"` under `panel` in the Compose file actually used by that deployment, then run `sudo docker compose up -d --force-recreate panel` from that project directory. Pulling an image or restarting the old container alone does not change its user.
+To switch to root, set `user: "0:0"` under `panel` and run `sudo docker compose up -d --force-recreate panel`.
 
-Running as non-root is an alternative. **Identify the actual current data directory and back up the existing data first**; do not replace the database with a new empty directory. From the existing project directory, run:
+To use the image default of `10001:10001`, back up your data and check the current mount first.
 
 ```sh
 cd /volume1/docker/ugreen-ups-panel
 sudo docker compose config
 ```
 
-Replace the example path with your deployment path and inspect the `source` for `target: /data`. Compose resolves `./data` relative to the Compose file's directory; it must refer to the same actual directory as `ups_panel_data_dir` below. Adjust that variable if you use a custom mount. Then change `panel`'s `user` in your existing Compose file to `"10001:10001"`, or remove the override to use the image's default user.
+Find the `source` for `target: /data`. Set `ups_panel_data_dir` below to that exact path and adjust the `cd` path. Set `panel.user` to `"10001:10001"` or remove the override.
 
-Next, stop the dashboard, adjust only this directory and the four named files, and recreate the dashboard. Before stopping the dashboard or changing permissions, the commands check that the directory is not a symbolic link and each existing named file is a regular file without a symbolic link. If a check fails, verify the actual target and file type first. Missing files are skipped, and the database, WAL, and calibration configuration are preserved.
+The commands briefly stop the dashboard, change permissions on the directory and named files only, then recreate the dashboard. If a check fails, verify the paths, file types and symbolic links before proceeding.
 
 ```sh
 (
@@ -173,35 +147,38 @@ Next, stop the dashboard, adjust only this directory and the four named files, a
 )
 ```
 
-The directory gets mode `0750`; existing `history.sqlite`, `history.sqlite-wal`, `history.sqlite-shm`, and `calibration.json` get `0640`. All are owned by `10001:10001`. Do not use `chmod 777` or recursively change ownership or permissions across a NAS shared folder. If NAS ACLs impose additional restrictions, ensure this UID/GID can access the actual data directory; these mode changes do not replace ACL configuration.
+Check that any NAS ACLs allow this user to read and write the data directory. Avoid `chmod 777` and recursive permission changes on shared folders.
+
+</details>
 
 ## If there is no data
 
-Open **设备管理 → 运行诊断** to distinguish private-report, system-query, and history-write issues. On the NAS host, run the installed collector's read-only diagnosis:
+Open **设备管理 → 运行诊断** to check USB reports, NUT queries and history writes. Even if NUT shows the charge level, verify that the driver continuously reads full `0x71` reports.
+
+Run the read-only check from the collector installation directory on the NAS.
 
 ```sh
 cd /opt/ugreen-ups-panel/current
 sudo python3 -m ups_panel.doctor
 ```
 
-For a custom installation path, use the collector's actual source directory. See [diagnostics](docs/diagnostics.md) for optional passive observation and allowlisted downloads. For further investigation, check logs using your original deployment path and Compose project name. Logs may contain identifiers; review them before sharing:
+Adjust the deployment path and project name before checking logs. Remove device identifiers before sharing them.
 
 ```sh
 journalctl -u ugreen-ups-collector.service -n 50 --no-pager
 docker compose -f /volume1/docker/ugreen-ups-panel/docker-compose.yaml logs --tail 50
 ```
 
-NUT displaying a charge percentage does not prove that the driver reads the complete reports this dashboard needs. See [validation scope](docs/validation.md) for requirements and known limitations.
-
 ## More documentation
 
+- [Energy use](docs/energy-usage.md) · [Cell balance and discharge](docs/battery-observation.md) · [Relative capacity](docs/battery-capacity.md) · [Collector updates](docs/collector-update.md)
 - [Architecture and data flow](docs/architecture.md) · [Protocol fields](docs/fields.md) · [Power calibration](docs/calibration.md)
 - [Diagnostics and raw observations](docs/diagnostics.md) · [Hardware reference](docs/hardware.md) · [Validation scope](docs/validation.md) · [Changelog](CHANGELOG.md)
 - [Development and contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## References and acknowledgments
 
-Thanks to [cktk/ugreen-ups](https://github.com/cktk/ugreen-ups) for sharing its US3000 USB HID protocol research and telemetry field documentation, which provided the starting point for this project's protocol investigation. Field decoding was then checked against captures from a DXP4800 Plus and US3000.
+Thanks to [cktk/ugreen-ups](https://github.com/cktk/ugreen-ups) for the US3000 USB HID protocol research.
 
 The host capture interface follows the [Linux usbmon documentation](https://docs.kernel.org/usb/usbmon.html).
 

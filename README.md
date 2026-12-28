@@ -2,48 +2,31 @@
 
 **简体中文** · [English](README.en.md) ｜ [安装](#安装前提) · [更新](#更新) · [校准](#网页功率校准)
 
-绿联 US3000 接入 Linux NAS 后，你可以在浏览器里查看供电路径、剩余电量和四节电芯的压差。停电后，还能查到电池供电了多久、电量下降了多少。
-
-采集器通过 Linux usbmon 只读监听现有 UPS 驱动的通信，网页面板通过 Docker Compose 运行。**断电保护和关机仍由 NAS 原有的 UPS 服务负责。**
+绿联 US3000 UPS 第三方监控面板，支持在 Linux NAS 上用 Docker 部署。采集器只读监听 USB 通信，断电保护和关机仍由 NAS 负责。
 
 ![电力概览显示适配器经 US3000 向 NAS 供电，电池电量为 95%，四节电芯压差为 4 mV，右侧为今日用电及费用估算](docs/assets/dashboard-demo.png)
 
-*截图来自本仓库的 main 分支，均使用模拟数据。功率估算默认关闭，图中已配置演示系数和电价。*
-
 <details>
-<summary><strong>用电分析</strong> · 近 12 个月的用电量与电费</summary>
-
-图中 3 月和 4 月的用电量接近，但 3 月有一段时间没有记录。斜纹表示当月记录覆盖率低于 99.5%。点击表格中的月份可回到日历，逐日查看缺失时段。
+<summary>用电分析 · 近 12 个月</summary>
 
 ![近 12 个月市电用电量柱状图和明细表，3 月、8 月和 12 月的柱子带有斜纹](docs/assets/energy-demo.png)
 
 </details>
 
 <details>
-<summary><strong>电池与供电</strong> · 四节电芯与三次放电对比</summary>
-
-同样从 90% 放电到 80%，首次符合条件的放电量估算为 4.28 Wh。负载相近时，最近三次的中位数为 4.18 Wh，相当于基线的 **97.7%**。这个比例不能用来判断电池还剩多少出厂容量。
+<summary>电池与供电 · 电芯电压与相对容量</summary>
 
 ![四节电芯电压、4 mV 压差和相对容量参考，展开的放电记录列出了估算能量、平均负载和覆盖率](docs/assets/battery-demo.png)
 
 </details>
 
-## 功能
+## 主要功能
 
-| 页面 | 可以查看或操作的内容 |
-| --- | --- |
-| 电力概览 | 查看外部供电、充电和电池供电状态。回看供电切换事件和最长一年的电量、电压及功率趋势，导出含均值和极值的 CSV。 |
-| 用电分析 | 从月度记录进入用电日历，按天查看每小时的平均功率。对比同期用电量，按各天生效的电价估算费用。 |
-| 电池与供电 | 查看每次电池供电的起止电量、观测时长和估算放电量，展开附近趋势与事件。对照电芯压差、近期放电记录和历史容量基线。 |
-| 设备管理 | 分步校准功率，分别检查私有报文、NUT 和历史写入，下载脱敏诊断包。配置宿主更新服务后，可在网页更新或回退采集器。 |
-
-**读数说明**
-
-- [用电统计](docs/energy-usage.md)按北京时间累计整套设备的市电输入估算值，包含适配器损耗、UPS 自耗和回充。缺采时段留空，电池放电量不重复计入市电用量。高覆盖日均只统计已结束且覆盖率达到 99.5% 的日期。
-- [电芯压差](docs/battery-observation.md)的参考等级需要连续待机 30 分钟，且压差在同一区间持续至少 2 分钟。估算放电量需要单独配置电池倍率。[相对容量](docs/battery-capacity.md)只在同一校准阶段内比较，不能代替出厂健康度（SOH）。
-- [运行诊断](docs/diagnostics.md)支持观察和导出 A/B 原始字节趋势。两个字段的含义尚未验证，页面不标注温度单位或探头位置。
-
-本项目由社区维护，与 UGREEN 无隶属或认证关系。
+- **实时监控**　供电状态、剩余电量、输入输出电压和电芯压差
+- **用电分析**　用电日历、同期对比和电费估算
+- **电池记录**　供电时长、放电量估算和相对容量
+- **历史趋势**　一年趋势图、事件时间轴和 CSV 导出
+- **设备管理**　功率校准、诊断和采集器更新
 
 ## 安装前提
 
@@ -120,15 +103,11 @@ services:
 
 ## 更新
 
-**升级到 v0.15.0 时，建议同时更新面板镜像和宿主机采集器。** 已有的历史记录和校准配置可继续使用。已启用网页更新的用户可保留兼容的宿主更新服务。各版本变更见[更新记录](CHANGELOG.md)。
+升级到 v0.15.0 建议同时更新面板和采集器。先[备份数据库和校准配置](docs/architecture.md#备份与维护)。
 
-**可选启用[网页采集器更新](docs/collector-update.md)。** 首次安装宿主更新服务并添加通信目录挂载后，可在「设备管理 → 版本与更新」检查新版、更新和回退；需要管理密钥。已有 v0.8.0 采集器可直接作为起点。面板镜像仍通过 Docker 更新。
+已启用[网页更新](docs/collector-update.md)的用户，可在 **设备管理 → 版本与更新** 用管理密钥更新采集器。面板镜像仍通过 Docker 更新，[宿主更新服务](docs/collector-update.md#更新宿主更新服务)单独升级。
 
-已启用网页更新时，直接按[日常操作与升级后核对](docs/collector-update.md#日常操作)执行，无需重复首次安装。「检查更新」只查询发行版，点击「查看并更新」和「确认安装此版本」才开始升级。
-
-网页升级只替换采集器。要启用新的源码修改检查、运行版本核对和校准配置预检，需按[更新宿主更新服务](docs/collector-update.md#更新宿主更新服务)在命令行更新服务自身；旧服务仍兼容，但页面会提示尚未提供完整预检。升级后分别核对已安装源码、实际运行版本、校准配置和历史写入。
-
-以下为不启用网页更新时的命令行流程。完整诊断需 v0.8.0 或更新的宿主采集器。 先按[备份说明](docs/architecture.md#备份与维护)保存数据库和校准配置。以下路径改成实际部署路径；所有 Compose 命令沿用原项目名，曾自定义项目名时统一加 `-p 原项目名`。源码下载到临时目录，安装后清理，原 `data` 与 `docker-compose.yaml` 保留。旧采集器仍可提供已有遥测，新增环境、版本及部分系统信息会显示未知。
+也可在 NAS 上运行以下命令。请替换部署路径，使用自定义项目名时给每条 Compose 命令加上 `-p 原项目名`。
 
 ```sh
 (
@@ -143,54 +122,45 @@ services:
 )
 ```
 
-默认镜像为 `bsakuramiku/ugreen-ups-panel:latest`，版本变更见 [Release](https://github.com/BSakura-Miku/ugreen-ups-panel/releases)。旧采集器不能读取新版校准配置，回退时还需恢复兼容配置，详见[校准升级与回滚](docs/calibration.md#升级与回滚)。
+升级后检查运行版本、校准状态和历史记录。回退旧版采集器时，需[恢复兼容的校准配置](docs/calibration.md#升级与回滚)。
 
 ## 网页功率校准
 
-打开**设备管理 → 功率校准**，可查看当前实际配置、系数与公式。新手可按分步助手操作：
+功率估算默认关闭。准备好智能插座或功率计，打开 **设备管理 → 功率校准**。
 
-1. **确认适配器电压。** 页面根据适配器输入读数预选 `12/19/20 V`，仍需自己确认；不是按 UPS 输出电压选择。
-2. **校准交流基底。** 保持外部供电、未充电且负载稳定，采样 30 秒后填入同期智能插座或功率计的交流读数（W）。这一步可单独保存，先启用未充电时的交流估算。
-3. **回充补偿可后补。** UPS 自然进入充电状态后，再采样并填写同期交流读数。未校准的回充或电池系数留空，不必凑齐三个数。
-
-每个采样窗口至少需要 12 个去重读数；数据缺失、模式变化或相关读数波动超过 10% 时重采。填写结果后点击保存，等待采集器确认生效。助手使用手工输入的交流读数，不自动连接 HA、切换插座或安排断电。
-
-默认仍为 `none`，也可选择 `local-19v-v1` 或 `custom`；样机预设仅适用于原 19 V 配置，不能用于 12 V。自定义交流估算按所选电压 ±1 V 匹配，使用 8 秒平滑，始终标为未独立验证。系数范围、部分配置与模型证据见[功率校准说明](docs/calibration.md)。
-
-12 V 适配器使用 `custom` 并确认 `12 V`，无需新增配置名。保存不可用时，页面会说明校准路径、文件读取、配置兼容或采样过期等原因。未知配置不会沿用系数或自动套用 19 V；校准信息无效时暂停相关功率估算与能量累计，有效电量、电压等原始遥测继续显示和记录。
+1. 确认适配器输入电压（12、19 或 20 V）。12 V 适配器请选择 `custom`。
+2. 保持外部供电、未充电且负载稳定，采样 30 秒，填入同期交流功率（W）。
+3. 保存并等待采集器确认生效。回充补偿可等 UPS 自然充电时再校准，未校准的系数留空。
 
 ## 配置与数据
 
-- 默认访问端口为 `9086`。需要更改端口或镜像版本时，直接编辑 `docker-compose.yaml`，再运行 `docker compose up -d`。
-- Compose 自动读取 `docker-compose.yaml`，无需顶层 `name`；项目名默认来自部署目录名称，按上述步骤安装时为 `ugreen-ups-panel`。
-- 历史数据库保存在 `./data/history.sqlite`，网页校准配置保存在 `./data/calibration.json`。重建容器会保留这些文件，请保留并备份整个 `data` 目录。
-- 历史按 10 秒统计保留 7 天、按分钟统计保留 90 天、按日统计保留 365 天。升级会从数据库中仍保留的旧记录补建日统计，已经过期删除的记录无法恢复。
-- 容器只读访问宿主机采集快照；采集器与原有 UPS 服务同时运行。
-
-数据流与备份见[架构文档](docs/architecture.md)，一年数据的保留方式、查询耗时与内存实测见[存储与性能](docs/STORAGE.md)。
+- 在 `docker-compose.yaml` 中修改端口或镜像版本后，运行 `docker compose up -d`。
+- 历史数据和校准配置分别保存在 `./data/history.sqlite` 和 `./data/calibration.json`。备份时请保留整个 `data` 目录。
+- [历史数据](docs/STORAGE.md)按 10 秒、分钟和天汇总，分别保留 7 天、90 天和 365 天。
 
 <a id="non-root"></a>
 
 ## 容器用户与数据目录权限
 
-默认 Compose 在 `panel` 下设置 `user: "0:0"`，让面板以容器内的 root 用户运行，用于兼容部分 NAS 绑定 `data` 目录及已有 SQLite 文件的权限。目录或文件不可写时，面板可能报 SQLite 无法打开数据库或只读错误；面板功能本身不依赖 root，默认 root 处理的是实际数据目录的写入权限。
+Compose 默认以容器内的 root 用户运行，方便写入 NAS 上的 SQLite 文件。仅挂载必要目录，采集快照保持只读。无需特权模式、USB 设备映射或 `docker.sock`。
 
-镜像自身仍默认使用 `10001:10001`；Compose 的 [`user`](https://docs.docker.com/reference/compose-file/services/#user) 只覆盖面板容器的运行用户。面板仍只读挂载采集快照，无需 `privileged`、USB 设备映射或挂载 `docker.sock`。root 对可写挂载文件有更大的修改权限，配置不当可能影响宿主机上的文件和其他服务，不能视为绝对安全；不要扩大挂载范围。参见 [Docker 绑定挂载说明](https://docs.docker.com/engine/storage/bind-mounts/#considerations-and-constraints)和[安全说明](SECURITY.md)。
+<details>
+<summary>切换容器用户及调整已有数据目录权限</summary>
 
-本节所有 Compose 命令都须沿用原部署的项目名。如果曾通过 UGOS 界面或 `-p` 指定了与目录名不同的名称，请统一使用 `sudo docker compose -p 原项目名 ...`，包括 `config`、`stop` 和 `up`，确保检查、停止和重建的是原面板。
+以下命令使用原项目目录。若曾在 UGOS 或命令行指定项目名，所有 Compose 命令都要加上 `-p 原项目名`。
 
-已有部署要采用这一默认值，需要在当前实际使用的 Compose 文件中给 `panel` 添加 `user: "0:0"`，然后在该项目目录执行 `sudo docker compose up -d --force-recreate panel`。单纯拉取镜像或重启旧容器不会更改容器用户。
+要改用 root，在 `panel` 下设置 `user: "0:0"`，运行 `sudo docker compose up -d --force-recreate panel` 即可。
 
-也可以选择非 root 运行。**先核对当前实际数据目录，保留并备份已有数据**，不要新建空目录来代替原数据库。在当前项目目录运行：
+要改用镜像默认用户 `10001:10001`，先备份已有数据并核对挂载路径。
 
 ```sh
 cd /volume1/docker/ugreen-ups-panel
 sudo docker compose config
 ```
 
-将示例路径改为自己的部署路径，检查输出中 `target: /data` 对应的 `source`。`./data` 相对于 Compose 文件所在目录解析，必须与下面的 `ups_panel_data_dir` 指向同一实际目录；使用自定义挂载路径时相应修改。然后把现有 Compose 中 `panel` 的 `user` 改为 `"10001:10001"`，或删除 `user` 覆盖以使用镜像默认用户。
+找到 `target: /data` 对应的 `source`，将下方 `ups_panel_data_dir` 设为该实际路径，并按需修改 `cd` 路径。将 `panel` 的 `user` 改为 `"10001:10001"` 或删除该设置。
 
-接着停止面板，仅调整该数据目录及四个已知文件，再重建面板。命令会先核对目录与四个已存在文件的类型：拒绝符号链接，文件必须是普通文件；预检通过后才停止面板和调整权限。遇到链接或类型不符时，先核对实际目标路径。文件不存在时跳过，不删除数据库、WAL 或校准配置。
+以下命令会短暂停止面板，只调整数据目录和指定文件的权限，然后重建面板。若检查失败，请先核对路径、文件类型和符号链接。
 
 ```sh
 (
@@ -218,35 +188,38 @@ sudo docker compose config
 )
 ```
 
-目录设置为 `0750`，已有 `history.sqlite`、`history.sqlite-wal`、`history.sqlite-shm` 和 `calibration.json` 设置为 `0640`，所有者均为 `10001:10001`。不使用 `chmod 777`，也不要对 NAS 共享目录递归执行 `chown` 或 `chmod`。如果 NAS 另有 ACL 限制，还需确保该 UID/GID 可访问实际数据目录；这套权限调整不替代 ACL 配置。
+如 NAS 另有 ACL 限制，请确认该用户有权读写数据目录。不要使用 `chmod 777` 或递归修改共享文件夹权限。
+
+</details>
 
 ## 没有数据时
 
-先打开「设备管理 → 运行诊断」，区分私有报文、系统查询和历史写入问题。宿主机可运行已安装版本的只读自检：
+打开 **设备管理 → 运行诊断**，检查私有报文、NUT 查询和历史写入。即使 NUT 可以显示电量，也要确认驱动持续读取完整的 `0x71` 报告。
+
+在 NAS 的采集器安装目录运行只读自检。
 
 ```sh
 cd /opt/ugreen-ups-panel/current
 sudo python3 -m ups_panel.doctor
 ```
 
-使用非默认安装路径时，请在实际采集器源码目录运行，具体定位与导出方法见[诊断说明](docs/diagnostics.md)。需要进一步排查时查看日志；日志可能包含设备标识，分享前自行检查：
+如需查看日志，请替换实际部署路径和项目名，分享前移除设备标识。
 
 ```sh
 journalctl -u ugreen-ups-collector.service -n 50 --no-pager
 docker compose -f /volume1/docker/ugreen-ups-panel/docker-compose.yaml logs --tail 50
 ```
 
-NUT 能显示电量，不一定意味着驱动会读取面板所需的完整报告。安装条件与已知限制见[验证范围](docs/validation.md)。
-
 ## 更多文档
 
+- [用电统计](docs/energy-usage.md) · [电芯与放电](docs/battery-observation.md) · [相对容量](docs/battery-capacity.md)
 - [架构与数据流](docs/architecture.md) · [协议字段](docs/fields.md) · [功率校准](docs/calibration.md)
 - [采集器网页更新](docs/collector-update.md) · [诊断与原始观察](docs/diagnostics.md) · [硬件资料](docs/hardware.md) · [验证范围](docs/validation.md) · [更新记录](CHANGELOG.md)
 - [开发与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
 
 ## 参考与致谢
 
-感谢 [cktk/ugreen-ups](https://github.com/cktk/ugreen-ups) 分享的 US3000 USB HID 协议研究与遥测字段说明，本项目的协议调查由此开始。后续字段解析结合了 DXP4800 Plus + US3000 的实际采集与验证。
+感谢 [cktk/ugreen-ups](https://github.com/cktk/ugreen-ups) 分享 US3000 USB HID 协议研究。
 
 宿主机采集接口依据 [Linux usbmon 文档](https://docs.kernel.org/usb/usbmon.html)。
 
