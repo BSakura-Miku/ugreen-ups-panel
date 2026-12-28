@@ -1541,7 +1541,7 @@ h3 {
 
 .hardware-hero,
 .spec-strip,
-.hardware-page > .panel:last-child {
+.hardware-page > .panel:nth-last-child(-n + 2) {
   grid-column: 1 / -1;
 }
 

@@ -252,7 +252,6 @@ footer{margin:20px 0;font-size:12px}
 .spec-strip{padding:14px 0;gap:16px}
 .spec-strip strong{font-size:23px;margin-bottom:5px}
 .spec-strip span{font-size:12px}
-.hardware-page .panel:last-child{grid-column:1/-1}
 .topology-row{padding:12px 0;gap:12px;font-size:13px}
 .chip-list>div{padding:11px 0;gap:12px;font-size:13px}
 .chip-list small{font-size:12px}
