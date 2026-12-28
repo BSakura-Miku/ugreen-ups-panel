@@ -1,62 +1,49 @@
-# US3000 Power Monitor
+# <img src="frontend/src/assets/us3000-logo.png" width="32" height="32" alt=""> UGREEN US3000 Power Monitor
 
-[简体中文](README.md) · **English**
+[简体中文](README.md) · **English** | [Install](#prerequisites) · [Update](#update) · [Calibration](#web-power-calibration)
 
-<p align="center"><img src="frontend/src/assets/us3000-logo.png" width="80" height="80" alt="US3000 Monitor logo" /></p>
+Use your browser to monitor a UGREEN US3000 connected to a Linux NAS. See the current power path, battery charge and voltage spread across four cells. After an outage, check how long the battery powered your NAS and how much charge it used.
 
-![US3000 v0.14.5 dashboard: live readings, energy costs, operating trends and battery summary with demonstration data](docs/assets/dashboard-demo.png)
+A Linux host collector uses usbmon to passively observe the existing UPS driver's traffic. Docker Compose runs the web dashboard. **The NAS's own UPS service retains control of power-loss protection and shutdown.**
 
-*v0.14.5 interface using DEMO data, with no real NAS telemetry or serial numbers. The UI and detailed documentation are primarily in Simplified Chinese.*
+![Power overview showing the adapter powering the NAS through the US3000, 95% charge, a 4 mV cell spread, and today's estimated electricity use and cost](docs/assets/dashboard-demo.png)
+
+*Screenshots show the main branch with simulated data, example calibration settings and an electricity rate. Power estimation is off by default. The interface and detailed documentation are primarily in Simplified Chinese.*
 
 <details>
-<summary>More views: energy analysis and battery session details</summary>
+<summary><strong>Energy analysis</strong> · View 12 months of electricity use, recording coverage and cost</summary>
 
-**Energy analysis · light appearance**
+March and April show similar totals, but March has a gap in the record. Hatched bars indicate less than 99.5% coverage. Select a month in the table to open its calendar and check which hours are missing.
 
-![v0.14.5 energy analysis: coverage, electricity calendar and costs (DEMO data)](docs/assets/energy-demo.png)
-
-**Battery and power · dark appearance**
-
-![v0.14.5 battery and power: cell readings, capacity reference and session details (DEMO data)](docs/assets/battery-demo.png)
+![Monthly grid electricity use and costs, with hatched bars for March, August and December](docs/assets/energy-demo.png)
 
 </details>
 
-A UGREEN US3000 dashboard for power state, battery charge, cell voltages, and historical trends. A host collector uses Linux usbmon to observe existing UPS-driver traffic without writing to the UPS. Docker Compose runs the web dashboard.
+<details>
+<summary><strong>Battery and power</strong> · Inspect four cell readings and compare three discharges</summary>
 
-**The NAS's existing UPS service remains responsible for power-loss protection and shutdown.** This community monitoring project is not affiliated with or certified by UGREEN.
+As charge fell from 90% to 80%, the first qualifying discharge delivered an estimated 4.28 Wh. The last three discharges under similar loads had a median of 4.18 Wh, or **97.7%** of that baseline. This ratio cannot tell you how much of the original battery capacity remains.
+
+![Four cell voltages, a 4 mV spread and a relative capacity comparison with estimated energy, average load and coverage for each discharge](docs/assets/battery-demo.png)
+
+</details>
 
 ## Features
 
-v0.15.0 adds a 12-month view of recorded electricity use, coverage, and cost. The daily average includes closed days with at least 99.5% coverage. In Battery & Power, load older sessions and review archived capacity baselines and discharge candidates. Short gaps during low-battery events may group related observations, with the original fragments available in the details.
+| View | What you can do |
+| --- | --- |
+| Power overview | Check external power, charging and battery operation. Compare up to a year of charge, voltage and power trends with supply changes. Export averages, minima and maxima as CSV. |
+| Energy analysis | Open a month from the 12-month view, then select a day to see hourly average power. Compare equivalent periods and estimate costs using the rate in effect each day. |
+| Battery and power | Review start and end charge, observed duration and estimated discharge energy for each session. Expand nearby trends and events. Inspect cell voltage spread, recent discharges and archived capacity baselines. |
+| Device management | Calibrate power step by step. Check private USB reports, NUT and history writes separately. Download filtered diagnostics. With the optional host updater, install or roll back collector releases. |
 
-- Compact power-state and metric rows, with prominent battery-power alerts and qualified cell-difference warnings.
-- Charge percentage, input/output voltage, pack voltage, four cell voltages, and cell voltage difference.
-- Up to one year of history, power and connection events, and CSV export with averages and extrema.
-- Estimated electricity use by Beijing calendar day, with a monthly calendar, coverage and hourly average power.
-- Mean and peak cell voltage difference, with the actual dates covered by recorded data.
-- Reference cell-voltage-difference levels after stable standby, with recent low-cell observations and guidance.
-- Individual battery-power records with start/end times, observed duration, start/end charge, occurrence counts, and net charge decrease.
-- Estimated discharge energy in Wh within observed intervals, with coverage and power provenance.
-- A fixed reference from the current calibration stage to compare relative capacity observations at matched charge ranges and loads.
-- A step-by-step assistant using manually entered AC readings, with confirmed 12/19/20 V adapter input and editable coefficients.
-- Layered connection checks, system UPS reports, component versions, and an allowlisted diagnostic download.
-- 15/60-minute raw-byte trends and CSV for suspected-temperature channels A/B, segmented by operating context; their meaning remains unverified.
-- Optional authenticated collector updates from the diagnostics page, with progress, validation and compatible rollback.
-- Hardware references and protocol notes.
+**Reading the numbers**
 
-Trend ranges include 1 hour, 24 hours, 7 days, 30 days, 90 days, half a year (180 days), and one year (365 days). Ranges longer than 90 days use daily aggregates. Charts keep the entire selected time range, leaving unrecorded periods and gaps empty; a few days of data remain a few days of data.
+- [Electricity statistics](docs/energy-usage.md) use Beijing time (UTC+08:00). The AC input estimate includes adapter losses, the UPS itself and recharging. Gaps stay blank and battery discharge is counted separately. The high-coverage daily average includes only completed days with at least 99.5% coverage.
+- [Cell voltage guidance](docs/battery-observation.md) requires 30 minutes of continuous standby and at least 2 minutes in the same voltage band. Discharge energy estimates require a separate battery gain. [Relative capacity](docs/battery-capacity.md) compares observations within one calibration period and cannot establish factory state of health (SOH).
+- [Diagnostics](docs/diagnostics.md) can plot and export raw A/B bytes. Their meaning remains unverified, so the dashboard assigns neither temperature units nor sensor locations.
 
-Battery-power records begin with valid sampling after first enabling v0.5.0 or later; older events and aggregates are not converted into session details. The default range is 90 days, with choices from 7 days to one year. Missing transitions or interrupted capture produce incomplete records. Net charge decrease is measured in percentage points and may be negative when charge readings rise; it is not energy in Wh or a battery cycle count.
-
-In v0.7.0, reference levels require 30 minutes of continuous standby and 2 minutes in the current voltage-difference band. These are project guidance, not manufacturer health limits. Estimated discharge energy starts with valid samples observed by the new version and requires a configured battery gain; older records are not backfilled. Neither feature reports full battery capacity or SOH. See [battery observations](docs/battery-observation.md).
-
-Power fields still have protocol and measurement-location limitations. The optional empirical model is disabled by default (calibration profile `none`), so coefficients from the development unit are not applied. See [power calibration](docs/calibration.md).
-
-The v0.12.0 electricity card integrates estimated AC input power into a permanent ledger using Beijing time (UTC+08:00). It shows today, the selected month, averages over complete recorded days, and a calendar with daily coverage and hourly average power. Missing intervals stay unknown, battery discharge is not added to grid energy, and older power aggregates are not backfilled. See [electricity statistics](docs/energy-usage.md).
-
-The v0.11.0 relative-capacity card locks the current calibration stage and uses its first qualifying 90%→80% discharge interval as a 100% reference. Subsequent matched intervals are compared with this fixed baseline, using the median of the latest three accepted observations. It shows collection progress until evidence is available and never backfills older history. The percentage describes change relative to this reference, not factory SOH. See [relative capacity reference](docs/battery-capacity.md).
-
-The v0.8.0 diagnostics page separates private capture from NUT queries and labels system-reported warnings. A/B have no temperature unit or sensor attribution. The in-memory window holds up to 60 minutes and 4096 points and restarts with the container. Downloads use a field allowlist; see [diagnostics and raw observations](docs/diagnostics.md).
+This community project is independent of UGREEN and has no manufacturer certification.
 
 ## Prerequisites
 
@@ -88,13 +75,9 @@ Successful installation starts the collector and enables it at boot.
 
 ## Update
 
-**v0.14.0 adds comparable energy periods, effective-dated single tariffs and a unified event timeline, while reducing diagnostic traffic.** Update the dashboard image; existing collectors and host updater services remain compatible. The bounded stall observer is opt-in and does not start automatically.
+**When upgrading to v0.15.0, update both the dashboard image and the host collector for the full set of improvements.** Existing history and calibration settings carry over. If you already use web updates, you can keep a compatible host updater. See the [changelog](CHANGELOG.md) for earlier releases.
 
-**v0.12.1 improves calibration, installation and update reliability.** Update the dashboard and collector for isolated calibration failures, actionable save-state messages and configuration-target checks. The new host preflight checks also require updating the host updater service itself, as described below.
-
-**v0.12.0 electricity statistics only require a dashboard image update. Existing v0.9.1 collectors and updater services remain compatible.** See [storage and performance](docs/STORAGE.md) for retention and measured one-year queries.
-
-**v0.9.1 optionally supports [collector updates from the dashboard](docs/collector-update.md).** Install the separate host updater once and add its local socket-directory mount. Then enter the management key on the diagnostics page to check, install and roll back compatible collector releases. An existing v0.8.0 collector is a supported starting point; dashboard images still update through Docker.
+**[Update the collector from the dashboard](docs/collector-update.md) (optional).** Install the separate host updater once and add its local socket-directory mount. Then enter the management key under Device management → Versions and updates to check, install and roll back compatible collector releases. An existing v0.8.0 collector is a supported starting point; dashboard images still update through Docker.
 
 If web updates are already enabled, follow the [update and verification steps](docs/collector-update.md#日常操作) without repeating the initial setup. “检查更新” only checks releases; choose “查看并更新” and then “确认安装此版本” to install. Dashboard, collector, and updater service versions do not need to match.
 
