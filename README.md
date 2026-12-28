@@ -20,6 +20,13 @@
 
 </details>
 
+<details>
+<summary>硬件档案 · 机身尺寸与接口</summary>
+
+![US3000 机身尺寸、四节电芯布局和侧面接口示意图，下方列出供电方式、兼容机型和核心器件](docs/assets/hardware-demo.png)
+
+</details>
+
 ## 主要功能
 
 - **实时监控**　供电状态、剩余电量、输入输出电压和电芯压差

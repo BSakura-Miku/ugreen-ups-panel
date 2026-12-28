@@ -24,6 +24,13 @@ The interface and most guides are in Simplified Chinese.
 
 </details>
 
+<details>
+<summary>Hardware profile · Dimensions and ports</summary>
+
+![US3000 dimensions, four-cell layout and side panel ports, with power paths, compatible NAS models and key components](docs/assets/hardware-demo.png)
+
+</details>
+
 ## Features
 
 - **Live readings** — Power source, charge level, input and output voltages, and cell voltage spread
