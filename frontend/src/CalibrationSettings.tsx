@@ -168,15 +168,15 @@ export default function CalibrationSettings({ live, liveFresh, liveAge }: { live
     : conflict || changedElsewhere ? '配置已发生变化，请重新载入后再保存。' : !canSave ? readinessMessage || '校准配置尚未就绪，请查看上方检查结果。'
     : draft?.profile === null ? draft.configurationIssue || '请先选择支持的校准方式。' : draft?.profile === 'custom' && draft.schema === 2 && !supportsV2 ? '当前采集器不支持电压档位，请先更新采集器。'
     : !dirty ? '尚无未保存的修改。' : '';
-  const assistantBlockReason = !canSave ? readinessMessage || saveBlockReason : conflict || changedElsewhere ? '配置已发生变化，请重新载入。' : draft?.profile === null ? '请先在下方选择支持的校准方式；12 V 适配器使用自定义系数。' : busy ? '正在处理配置，请稍候。' : '';
+  const commonBlock = !reportFresh || (!canSave && !!readinessMessage);
+  const assistantBlockReason = commonBlock ? '' : conflict || changedElsewhere ? '配置已改变，请重新载入。' : draft?.profile === null ? '请先在下方选择支持的校准方式；12 V 适配器使用自定义系数。' : busy ? '正在处理配置，请稍候。' : '';
   return <section className="calibration-page" aria-label="功率校准设置">
     <article className="panel calibration-active">
-      <div className="panel-heading"><div><h3>{collectorReady ? '当前已生效' : data ? '最近一次采集器报告' : '采集器报告'}</h3><p>这里显示采集器报告的实际配置。</p></div><span className="calibration-badge">{reportedActive ? calibrationLabel(reportedActive.profile) : data?.configuration_problem?.profile ? calibrationLabel(data.configuration_problem.profile) : '尚未确认'}</span></div>
-      {active?.coefficients ? <details><summary>查看已生效系数</summary><dl className="calibration-values">{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd title={active.coefficients![field.key] === null ? '未校准' : String(active.coefficients![field.key])}>{formatCoefficient(active.coefficients![field.key])}</dd></div>)}</dl><p className="muted">系数最多显示 4 位小数，计算保留完整精度。</p></details> : <p className="muted">{active?.profile === 'none' ? '功率估算未启用，当前没有生效的校准系数。' : '等待采集器返回实际配置与系数。'}</p>}
-      {active?.profile !== 'none' && active && <p className="muted">{active.schema === 2 ? `适配器档位 ${active.ac_voltage_nominal_v} V · 交流采样范围 ${active.ac_voltage_nominal_v - 1}–${active.ac_voltage_nominal_v + 1} V` : '旧配置 · 交流范围 18–20 V；原有参数及行为保持不变。'}</p>}
-      {active?.profile === 'custom' && <p className="calibration-caution">自定义系数未经过独立验证，估算值仅供参考。</p>}
-      {data && !reportFresh && <p className="notice" role="status">配置连接中断或报告已过期，暂不能确认当前配置或保存。上方保留最近一次报告，正在编辑的内容不会丢失。</p>}
-      {data && reportFresh && readinessMessage && <p className="notice" role="status">{readinessMessage}{canSave && !collectorReady ? ' 可以在下方重新配置并保存。' : !canSave ? ' 暂不能保存。' : ''}</p>}
+      <div className="panel-heading"><div><h3>{collectorReady ? '生效配置' : data ? '上次报告' : '采集器报告'}</h3></div><span className="calibration-badge">{reportedActive ? calibrationLabel(reportedActive.profile) : data?.configuration_problem?.profile ? calibrationLabel(data.configuration_problem.profile) : '尚未确认'}</span></div>
+      {active?.coefficients ? <details><summary>查看系数</summary><dl className="calibration-values">{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd title={active.coefficients![field.key] === null ? '未校准' : String(active.coefficients![field.key])}>{formatCoefficient(active.coefficients![field.key])}</dd></div>)}</dl><p className="muted">系数最多显示 4 位小数，计算保留完整精度。</p></details> : <p className="muted">{active?.profile === 'none' ? '功率估算未启用，当前没有生效的校准系数。' : '等待采集器返回实际配置与系数。'}</p>}
+      {active?.profile !== 'none' && active && <p className="muted">{active.schema === 2 ? `适配器档位 ${active.ac_voltage_nominal_v} V · 交流采样范围 ${active.ac_voltage_nominal_v - 1}–${active.ac_voltage_nominal_v + 1} V` : '旧配置 · 交流范围 18–20 V'}</p>}
+      {data && !reportFresh && <p id="calibration-readiness" className="notice" role="status">报告已过期，暂不能确认配置或保存。已保留草稿。</p>}
+      {data && reportFresh && readinessMessage && <p id="calibration-readiness" className="notice" role="status">{readinessMessage}{canSave && !collectorReady ? ' 可以在下方重新配置并保存。' : !canSave ? ' 暂不能保存。' : ''}</p>}
       {reportedActive?.schema === null && <p className="notice" role="status">{reportedActive.invalid_reason} 此配置的系数与电压范围不作展示。</p>}
       {data?.error && data.error !== readinessMessage && <p className="notice" role="status">{data.error}</p>}
       <div className="calibration-feedback" role="status" aria-live="polite">
@@ -186,7 +186,7 @@ export default function CalibrationSettings({ live, liveFresh, liveAge }: { live
 
     {draft && data && <CalibrationAssistant key={assistantReset} live={live} liveFresh={liveFresh} liveAge={liveAge} enabled={assistantEnabled} supportsV2={supportsV2} disabledReason={assistantBlockReason} draft={draft} active={active || null} onVoltageChange={selectVoltage} onConfirmVoltage={acceptVoltage} onApply={fillAssistant} />}
 
-    <details className="panel calibration-editor" open={dirty || !!actionError || !!fillNotice || conflict}><summary>审核与保存配置 · 高级手动设置{dirty ? "（有未保存修改）" : ""}</summary>
+    <details className="panel calibration-editor" open={dirty || !!actionError || !!fillNotice || conflict}><summary>手动配置</summary>
       <div className="panel-heading"><div><h3 id="calibration-editor-heading"><SlidersHorizontal size={17} />待保存配置</h3><p>修改只影响功率估算，不改变原始电流或 NAS 的 UPS 保护。</p></div>{dirty && <span className="calibration-draft">有未保存修改</span>}</div>
       {pollError && <p className="notice" role="status">{pollError}</p>}
       {actionError && <p className="notice" role="alert">{actionError}</p>}
@@ -198,8 +198,8 @@ export default function CalibrationSettings({ live, liveFresh, liveAge }: { live
             {draft.profile === null && <option value="unsupported" disabled>当前配置无效或不受支持，请选择</option>}
             <option value="none">未启用</option><option value="local-19v-v1">开发样机 · 19 V v1</option><option value="custom">自定义系数</option>
           </select>
-          <p className="muted">{draft.profile === null ? draft.configurationIssue : draft.profile === 'none' ? '保存后停止功率估算，电量、电压和设备电流继续显示。' : draft.profile === 'custom' ? '自定义系数未独立验证。下方为待保存数值，保存并经采集器确认后才会生效。' : '使用开发样机的 19 V 经验参数；相同型号也可能存在差异。保存并经采集器确认后才会生效。'}</p>
-          <p className="muted">12 V 适配器：选择“自定义系数”，确认 12 V 档位后填写本机系数或使用校准助手。</p>
+          <p className="muted">{draft.profile === null ? draft.configurationIssue : draft.profile === 'none' ? '保存后停止功率估算，电量、电压和设备电流继续显示。' : draft.profile === 'custom' ? '系数未经独立验证，保存并经采集器确认后生效。' : '19 V 样机参数可能有个体差异，保存并经采集器确认后生效。'}</p>
+          {supportsV2 && draft.profile !== 'custom' && liveFresh && Math.abs((live?.sample?.adapter_input_voltage_v ?? 0) - 12) <= 1 && <p className="muted">12 V 适配器请选“自定义系数”，再确认电压档位。</p>}
           {draft.profile === 'custom' && (supportsV2 ? <VoltageSelector id="manual-voltage" voltage={draft.voltage} confirmed={draft.voltageConfirmed} inputVoltage={liveFresh ? live?.sample?.adapter_input_voltage_v : null} disabled={!assistantEnabled} onChange={selectVoltage} onConfirm={acceptVoltage} /> : <p className="muted">当前采集器仅支持旧配置：范围 18–20 V，三个系数均必填。更新宿主机采集器后可使用电压档位与分步校准。</p>)}
           {(draft.profile === 'custom' || draft.profile === 'local-19v-v1') && <div className="calibration-inputs">{fields.map(field => <div className="calibration-field" key={field.key}>
             <label htmlFor={`calibration-${field.key}`}>{field.label}{draft.profile === 'custom' && supportsV2 && <span className="muted">{field.key === 'base_gain' ? ' · 必填' : ' · 可留空'}</span>}</label>
@@ -209,17 +209,17 @@ export default function CalibrationSettings({ live, liveFresh, liveAge }: { live
           </div>)}</div>}
           <div className="calibration-actions"><button type="button" className="calibration-secondary" onClick={() => { edit(presetDraft(draft, data.defaults, supportsV2)); setAssistantReset(value => value + 1); }}>使用 19 V 样机值填充</button><span className="muted">仅填入表单，需要另行保存。</span></div>
         </fieldset>
-        {(conflict || changedElsewhere) && <p className="notice" role="status">配置已发生变化，当前输入已保留。请重新载入最新配置后再调整。</p>}
-        {saveBlockReason && <p id="calibration-save-reason" className="muted" role="status">保存暂不可用：{saveBlockReason}</p>}
+        {(conflict || changedElsewhere) && <p id="calibration-conflict" className="notice" role="status">配置已改变，输入已保留。请重新载入。</p>}
+        {!commonBlock && !conflict && !changedElsewhere && saveBlockReason && <p id="calibration-save-reason" className="muted" role="status">{saveBlockReason}</p>}
         <div className="calibration-actions calibration-save-actions">
-          <button className="calibration-primary" type="submit" aria-describedby="calibration-save-reason" disabled={!!busy || !!saveBlockReason}>{busy === 'save' ? '正在保存…' : '保存配置'}</button>
+          <button className="calibration-primary" type="submit" aria-describedby={commonBlock ? 'calibration-readiness' : conflict || changedElsewhere ? 'calibration-conflict' : saveBlockReason ? 'calibration-save-reason' : undefined} disabled={!!busy || !!saveBlockReason}>{busy === 'save' ? '正在保存…' : '保存配置'}</button>
           <button className="calibration-secondary" type="button" disabled={!dirty || !!busy} onClick={reset}>重置未保存内容</button>
           <button className="calibration-secondary" type="button" disabled={!!busy} onClick={reload}><RefreshCw size={14} />{busy === 'reload' ? '正在载入…' : '重新载入'}</button>
         </div>
       </form> : <button className="calibration-secondary" type="button" onClick={reload} disabled={!!busy}>重新载入</button>}
     </details>
 
-    <details className="panel calibration-formulas"><summary>系数如何参与估算</summary>
+    <details className="panel calibration-formulas"><summary>计算公式</summary>
       <p>交流输入功率 ≈ 交流基底系数 × 设备基底读数 + 回充补偿系数 × 电池充电功率原值</p>
       <p>电池放电功率 ≈ 电池放电系数 × 电池电压 × 设备放电电流</p>
       <p className="muted">两项估算都采用约 8 秒平滑。自定义交流估算按所选 12 / 19 / 20 V 档位、额定值 ±1 V 范围工作；旧配置仍使用 18–20 V。未充电时回充项为 0；回充或电池放电系数留空时，对应估算显示尚未校准。切换配置或供电状态后，需要等待读数稳定。</p>

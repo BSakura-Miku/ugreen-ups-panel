@@ -157,8 +157,8 @@ function CollectorUpdateContent({ fallbackCurrent, diagnosticsFresh = false, cap
 
   return <article className="panel update-panel" aria-labelledby="collector-update-heading">
     <div className="update-heading"><h3 id="collector-update-heading"><ArrowDownToLine size={18}/>采集器更新</h3><span className="update-service-status">{pending || busy ? '操作进行中' : !status ? '读取状态中' : status.availability === 'ready' && recent ? '手动更新' : '暂不可用'}</span></div>
-    <p className="update-note">打开此页后自动检查最新稳定版，结果缓存 1 小时；安装与回退需要管理密钥和确认。这里只更新 NAS 上的采集器，面板镜像仍通过 Docker 更新。</p>
-    <dl className="update-versions"><div><dt>已安装采集器源码</dt><dd>{diagnosticVersion(currentVersion)}</dd></div><div><dt>{runtimeFresh ? '实际运行版本' : '最近报告版本'}</dt><dd>{diagnosticVersion(runtimeVersion)}</dd></div><div><dt>最新稳定版</dt><dd>{status?.latest?.version || (status?.automatic_check?.busy ? '正在检查…' : '尚未检查')}</dd></div><div><dt>宿主更新服务</dt><dd>{diagnosticVersion(status?.updater_version)}</dd></div></dl>
+    <p className="update-note">{status?.automatic_check?.supported && '打开时自动检查，结果缓存 1 小时。'}安装与回退须用管理密钥确认。面板镜像请通过 Docker 更新。</p>
+    <dl className="update-versions"><div><dt>已安装源码</dt><dd>{diagnosticVersion(currentVersion)}</dd></div><div><dt>{runtimeFresh ? '实际运行版本' : '最近报告版本'}</dt><dd>{diagnosticVersion(runtimeVersion)}</dd></div><div><dt>最新稳定版</dt><dd>{status?.latest?.version || (status?.automatic_check?.busy ? '正在检查…' : '尚未检查')}</dd></div><div><dt>宿主更新服务</dt><dd>{diagnosticVersion(status?.updater_version)}</dd></div></dl>
     {status?.network_settings?.supported && <section className="update-network" aria-label="更新联网方式">
       <label htmlFor="collector-network">更新联网方式</label>
       <select id="collector-network" value={proxyChoice} disabled={locked || status.automatic_check?.busy} onChange={event => { setProxyChoice(event.target.value); setIntent(null); }}>
@@ -169,18 +169,18 @@ function CollectorUpdateContent({ fallbackCurrent, diagnosticsFresh = false, cap
       </select>
       {proxyChoice === 'custom' && <input aria-label="自定义加速地址" type="url" maxLength={200} value={customProxy} placeholder="https://example.com/" disabled={locked || status.automatic_check?.busy} onChange={event => { setCustomProxy(event.target.value); setIntent(null); }}/>}</section>}
     {status?.network_settings?.supported && <>
-      <p className="update-note">{proxyChoice === 'https://ghproxy.net/' ? '此站仅加速安装包下载，版本查询仍需直连 GitHub。' : proxyChoice === 'custom' ? '填写 HTTPS 地址前缀，服务需支持在前缀后拼接完整 GitHub 链接，并支持 GitHub API。' : '选择的方式同时用于版本查询与安装包下载。'}设置保存在 NAS，切换后重新检查。</p>
+      <p className="update-note">{proxyChoice === 'https://ghproxy.net/' ? '此站仅加速安装包下载，版本查询仍需直连 GitHub。' : proxyChoice === 'custom' ? '填写 HTTPS 地址前缀，服务需支持在前缀后拼接完整 GitHub 链接，并支持 GitHub API。' : '直连 GitHub 查询版本和下载安装包。'}设置保存在 NAS，切换后重新检查。</p>
       {selectedProxy && <p className="update-note">加速站会转发公开发行信息和安装包，请选择可信站点。管理密钥不会发送给加速站。</p>}
       <button type="button" className="update-button" disabled={locked || status.automatic_check?.busy || (proxyChoice === 'custom' && !selectedProxy)} onClick={() => void submit('check', undefined, selectedProxy)}>保存并检查</button>
     </>}
-    {currentVersion && runtimeVersion && currentVersion !== runtimeVersion && <p className="update-feedback" role="status">已安装源码与采集器运行报告的版本不同，请核对服务实际使用的源码目录和进程。</p>}
+    {currentVersion && runtimeVersion && currentVersion !== runtimeVersion && <p className="update-feedback" role="status">安装与运行版本不一致，请检查源码目录和进程。</p>}
     {preflightIssue && <p className="update-feedback" role="status">更新预检未通过：{preflightIssue}</p>}
-    {!preflightIssue && status?.installed && <p className="update-note">{status.preflight?.ready ? '当前配置预检已通过。' : '宿主更新服务尚未提供完整配置预检，请按说明升级更新服务以启用检查。'}{status.source_status === 'unverified' ? ' 此安装没有可核验的发行源码指纹。' : status.source_status === 'verified' ? ' 已安装源码指纹已核验。' : ''}</p>}
-    <p className="update-last-check">{status?.checked_at ? `上次检查 ${diagnosticTime(status.checked_at, true)}` : '尚未检查发行版。'}{status?.latest && !status.update_available && status.current ? ' 当前没有可安装的新版本。' : ''}</p>
+    {!preflightIssue && status?.installed && <p className="update-note">{status.preflight?.ready ? '配置预检通过。' : '宿主更新服务尚未提供完整配置预检，请按说明升级更新服务以启用检查。'}{status.source_status === 'unverified' ? ' 此安装没有可核验的发行源码指纹。' : status.source_status === 'verified' ? ' 源码指纹已核验。' : ''}</p>}
+    {status?.checked_at && <p className="update-last-check">上次检查 {diagnosticTime(status.checked_at, true)}{status.latest && !status.update_available && status.current && ' · 暂无更新'}</p>}
     {status?.automatic_check?.busy && <p className="update-note" role="status">正在联网检查最新稳定版…</p>}
     {status?.automatic_check?.error && <p className="update-feedback" role="status">{collectorUpdateError(status.automatic_check.error.code)}{status.latest ? ' 保留上次检查结果，' : ' '}5 分钟后自动重试。</p>}
     {controlsAvailable && !status?.automatic_check?.supported && <p className="update-feedback">宿主更新服务需要升级后才能自动检查版本。</p>}
-    {serviceNotice && <div className="update-service-note" role="status"><p>{serviceNotice}</p><a className="update-link" href={COLLECTOR_UPDATE_DOCS} target="_blank" rel="noreferrer">NAS 一次性安装说明 <ArrowUpRight size={14}/></a></div>}
+    {serviceNotice && <div className="update-service-note" role="status"><p>{serviceNotice}</p><a className="update-link" href={COLLECTOR_UPDATE_DOCS} target="_blank" rel="noreferrer">安装指南 <ArrowUpRight size={14}/></a></div>}
     {readError && <p className="update-feedback" role="status">{readError} 其他诊断信息仍可查看。</p>}
     {!readError && status && !recent && <p className="update-feedback" role="status">更新状态尚未及时刷新，操作按钮已暂停。</p>}
 
@@ -193,7 +193,7 @@ function CollectorUpdateContent({ fallbackCurrent, diagnosticsFresh = false, cap
       {(pending || busy) && <p>进度由 NAS 保存，刷新页面后可继续查看。采集恢复期间，实时遥测可能短暂不可用。</p>}
       {operation?.outcome === 'manual_required' && <a className="update-link" href={COLLECTOR_UPDATE_DOCS} target="_blank" rel="noreferrer">查看手动恢复说明 <ArrowUpRight size={14}/></a>}
     </div>}
-    {(operation?.outcome === 'updated' || operation?.outcome === 'rolled_back') && !busy && <section className="update-health" aria-label="更新后的当前运行检查"><h4>当前运行检查</h4><p className="update-note">安装结果保留在上方。这里分别确认当前的采集、校准和历史记录状态。</p><ul className="diag-checks">{healthChecks.map(check => <li key={check.id}><div><strong>{check.label}</strong><span className={`diag-status diag-status-${check.status}`}>{checkLabels[check.status]}</span></div><p>{check.detail}</p></li>)}</ul></section>}
+    {(operation?.outcome === 'updated' || operation?.outcome === 'rolled_back') && !busy && <section className="update-health" aria-label="更新后的当前运行检查"><h4>当前运行检查</h4><ul className="diag-checks">{healthChecks.map(check => <li key={check.id}><div><strong>{check.label}</strong><span className={`diag-status diag-status-${check.status}`}>{checkLabels[check.status]}</span></div><p>{check.detail}</p></li>)}</ul></section>}
 
     {actionError && <p className="update-feedback" role="status">{actionError}</p>}
     {awaitingStatus && !pending && !readError && <p className="update-note" role="status">正在确认后台状态…</p>}

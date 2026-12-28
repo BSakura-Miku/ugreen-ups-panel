@@ -1,4 +1,4 @@
-import { AlertTriangle, BatteryCharging, CircleHelp } from 'lucide-react';
+import { AlertTriangle, BatteryCharging } from 'lucide-react';
 import type { CellBalanceReport, Sample } from './types';
 import { cellBalancePresentation, cellNumberLabel, shortDurationLabel } from './batteryDisplay';
 
@@ -32,7 +32,6 @@ export default function CellBalanceCard({ sample, report, fresh, trendHours, tre
       <div className="panel-heading">
         <div>
           <h3 id="cell-balance-heading" tabIndex={-1}>电芯状态</h3>
-          <p>4 节串联 · 连续待机后评估</p>
         </div>
         <BatteryCharging size={19} />
       </div>
@@ -47,28 +46,27 @@ export default function CellBalanceCard({ sample, report, fresh, trendHours, tre
         </span>
       </div>
 
-      <p className="cell-balance-advice">{view.advice}</p>
+      {(warning || view.tone === 'minor' || (fresh && sample?.mode === 'online' && !view.showStandby)) &&
+        <p className="cell-balance-advice">{view.advice}</p>}
 
-      {view.showStandby && supported && (
-        <div className={`cell-observation ${supported.state === 'assessed' ? 'cell-observation-complete' : ''}`}>
-          <div>
-            <span>连续待机观察</span>
-            <strong>{shortDurationLabel(supported.standby_duration_sec)}{supported.standby_duration_sec < standbyRequired ? ' / 30 分钟' : ' · 已满足 30 分钟'}</strong>
-          </div>
-          {supported.state !== 'assessed' && (
-            <progress value={progress(supported.standby_duration_sec, standbyRequired)} max={standbyRequired} aria-label="连续待机观察进度" />
-          )}
-          {view.showConfirmation && (
+      {view.showStandby && supported && supported.state !== 'assessed' && (
+        <div className="cell-observation">
+          {view.showConfirmation ? (
             <>
               <div className="cell-confirmation-label">
-                <span>本轮等级确认</span>
-                <strong>{shortDurationLabel(supported.candidate_duration_sec)} / 2 分钟</strong>
+                <span>等级确认</span>
+                <strong>{shortDurationLabel(supported.candidate_duration_sec)} / {shortDurationLabel(persistence)}</strong>
               </div>
               <progress value={progress(supported.candidate_duration_sec, persistence)} max={persistence} aria-label="当前参考等级确认进度" />
             </>
-          )}
-          {supported.state !== 'assessed' && (
-            <p>{view.showConfirmation ? '等级变化后重新确认，观察期间不沿用先前等级。' : '按连续样本计时；中断或工况变化后重新观察。'}</p>
+          ) : (
+            <>
+              <div>
+                <span>连续待机</span>
+                <strong>{shortDurationLabel(supported.standby_duration_sec)} / {shortDurationLabel(standbyRequired)}</strong>
+              </div>
+              <progress value={progress(supported.standby_duration_sec, standbyRequired)} max={standbyRequired} aria-label="连续待机观察进度" />
+            </>
           )}
         </div>
       )}
@@ -86,7 +84,7 @@ export default function CellBalanceCard({ sample, report, fresh, trendHours, tre
             <div key={index} className={`cell-chamber ${isLowest ? 'is-lowest' : ''} ${isWarn ? 'cell-warning-row' : ''}`}>
               <div className="cell-chamber-head">
                 <span className="cell-chamber-id">电芯 0{index + 1}</span>
-                {isLowest ? <span className="cell-lowest-tag">最低</span> : <span className="cell-chamber-slot">S{index + 1}</span>}
+                {isLowest ? <span className="cell-lowest-tag">最低</span> : null}
               </div>
               <div className="cell-chamber-voltage">
                 <strong>{rawNumber(voltage, 3)}</strong>
@@ -113,14 +111,10 @@ export default function CellBalanceCard({ sample, report, fresh, trendHours, tre
         })}
       </div>
 
-      <p className="cell-current-note">
-        电压条为 2.5–4.3 V 参考；偏差条以四芯实时均值为零点（±50 mV 刻度）。
-        {currentLowest?.length ? `当前最低：${currentLowest.map(cellNumberLabel).join('、')}${currentLowest.length > 1 ? '（并列）' : ''}。` : ''}
-        单次低读数不代表异常。
-      </p>
-
       <details className="cell-more">
-        <summary>待机窗口与参考说明</summary>
+        <summary>评估说明与待机记录</summary>
+        <p className="cell-current-note">电压条范围 2.5–4.3 V，偏差条以四芯均值为零点（±50 mV）。单次最低读数不能判断故障，压差也不代表健康度。</p>
+        {view.showStandby && supported?.state === 'assessed' && <p className="muted">连续待机 {shortDurationLabel(supported.standby_duration_sec)}</p>}
         <div className="cell-recent-window">
           <h4>{fresh ? '最近待机窗口' : '上次收到的待机统计'} <span>最近 30 分钟内</span></h4>
           {recent ? (
@@ -159,15 +153,10 @@ export default function CellBalanceCard({ sample, report, fresh, trendHours, tre
             <div><dt>50 至小于 100 mV</dt><dd>压差偏大</dd></div>
             <div><dt>100 mV 及以上</dt><dd>建议检查</dd></div>
           </dl>
-          <p>这些参考阈值未获厂家验证。仅在外部供电且电池未充电、连续待机满 30 分钟后使用；当前参考区间还需持续 2 分钟才确认。</p>
+          <p>外部供电且未充电满 30 分钟后，压差在同一区间持续 2 分钟才确认等级。阈值仅供参考。</p>
           <p>最常偏低按最近窗口中单独最低的出现次数统计；同次并列不计入次数，次数相同时不指定单一电芯。窗口峰值来自实际压差读数。</p>
         </details>
       </details>
-
-      <div className="cell-note">
-        <CircleHelp size={14} />
-        <span>压差不等于电池容量或健康度（SOH），不能据此计算健康百分比。</span>
-      </div>
     </article>
   );
 }

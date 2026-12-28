@@ -47,7 +47,7 @@ function HourlyPower({ hours }: { hours: EnergyHour[] }) {
       {maximum === 0 && <text x={left + width / 2} y={top + height / 2} textAnchor="middle" className="energy-chart-zero-label">有效时段均为 0 W</text>}
       {[0, 6, 12, 18, 24].map(hour => <text key={hour} x={left + hour / 24 * width} y={bottom + 20} textAnchor={hour === 0 ? 'start' : hour === 24 ? 'end' : 'middle'} className="energy-chart-axis">{String(hour).padStart(2, '0')} 时</text>)}
     </svg>
-    <figcaption>小时均值（有效记录） · 未记录时段留空</figcaption>
+    <figcaption>每小时平均功率</figcaption>
   </figure>;
 }
 
@@ -57,10 +57,10 @@ function DayCoverageDetails({ hours }: { hours: EnergyHour[] }) {
   function list(items: EnergyHour[]) {
     return <ul>{items.map(hour => <li key={hour.hour}>{String(hour.hour).padStart(2, '0')}:00–{String(hour.hour + 1).padStart(2, '0')}:00 · 未覆盖 {energyDuration(missingSeconds(hour))}</li>)}</ul>;
   }
-  return <details className="coverage-detail"><summary>查看记录缺采{significant.length > 0 ? ` · ${significant.length} 小时` : ''}</summary>
+  return <details className="coverage-detail"><summary>缺失记录{significant.length > 0 ? ` · ${significant.length} 小时` : ''}</summary>
     {significant.length ? <><p>每小时累计缺采超过 30 秒：</p>{list(significant)}</> : <p>没有小时累计缺采超过 30 秒。</p>}
     {minor.length > 0 && <details><summary>少量缺采 · {minor.length} 小时合计 {energyDuration(minor.reduce((sum, hour) => sum + missingSeconds(hour), 0))}</summary>{list(minor)}</details>}
-    <p>时长为小时内累计缺采，可能由多段组成。仅凭小时汇总无法判断发生时刻或原因。确认的电池供电仍记为有效 0 W 市电输入。</p>
+    <p>按小时累计缺失时长，具体时刻和原因未知。</p>
     <a href="#battery">查看供电与事件记录 →</a>
   </details>;
 }
@@ -75,10 +75,10 @@ function DayDetail({ date, data, state, currentDate }: { date: string | null; da
     {state === 'error' ? <p className="energy-read-error" role="status">该日记录暂时无法读取，正在重试。</p>
       : !date ? <p className="energy-detail-placeholder">选择日期查看已记录电量与小时功率。</p>
       : <>
-        <div className="energy-day-totals"><div><span>已记录累计</span><strong>{loading ? <LoadingNumber/> : energyKwh(day?.estimate_kwh)}<small>kWh</small></strong></div>
+        <div className="energy-day-totals"><div><span>用电量</span><strong>{loading ? <LoadingNumber/> : energyKwh(day?.estimate_kwh)}<small>kWh</small></strong></div>
           <div><span>平均输入功率</span><strong>{loading ? <LoadingNumber/> : energyPower(day?.average_power_w)}<small>W</small></strong></div>
           <div><span>当日电费 · 估算</span><strong>{loading ? <LoadingNumber/> : energyKwh(data?.cost?.estimate_cost, 2)}<small>{data?.cost?.currency === 'CNY' ? '元' : data?.cost?.currency ?? '—'}</small></strong></div></div>
-        {!loading && <p className="energy-detail-note">{data?.cost?.rate == null ? '未设置对应电价，可在「费用估算」中设置。' : `电价 ${data.cost.rate} ${data.cost.currency === 'CNY' ? '元' : data.cost.currency} / kWh；仅计已记录电量，缺采时段不补算。`}</p>}
+        {!loading && <p className="energy-detail-note">{data?.cost?.rate == null ? '未设置对应电价，可在「费用估算」中设置。' : `电价 ${data.cost.rate} ${data.cost.currency === 'CNY' ? '元' : data.cost.currency}/kWh`}</p>}
         <div className="energy-day-coverage"><div><span>记录覆盖率</span><strong>{loading ? '读取中…' : energyCoverage(day?.coverage_ratio)}</strong></div>
           <progress max={1} value={day?.coverage_ratio ?? 0} aria-label="所选日期已过去时段的记录覆盖率"/>
           <p>{loading ? '正在读取覆盖时长' : <>已记录 {energyDuration(day?.covered_sec)} / {date === (data?.current_date ?? currentDate) ? '已过去' : '应记录'} {energyDuration(day?.expected_sec)}</>}</p></div>
@@ -184,15 +184,15 @@ export default function EnergyUsageCard() {
   }
 
   return <article className="panel energy-usage" aria-labelledby="energy-usage-heading">
-    <div className="panel-heading energy-heading"><div><h3 id="energy-usage-heading"><PlugZap size={18}/>用电分析 · 估算</h3><p>市电输入已记录累计 · 1 kWh = 1 度电</p></div>
+    <div className="panel-heading energy-heading"><div><h3 id="energy-usage-heading"><PlugZap size={18}/>市电用量 · 估算</h3></div>
       {(report || annual) && <span className="energy-zone-label">北京时间</span>}</div>
     {!annual && monthState === 'error' && <p className="energy-read-error" role="status">用电记录暂时无法读取，正在重试。</p>}
     {!annual && notice && <p className="energy-recording-note" role="status">{notice}{report && ['not_configured', 'charge_not_configured'].includes(report.reason ?? '') && <a className="energy-calibration-link" href="#calibration">前往功率校准</a>}</p>}
     {!annual && <dl className="energy-summaries" aria-busy={monthLoading}>
-      <div><dt>今日累计</dt><dd>{monthLoading ? <LoadingNumber/> : energyKwh(report?.today.estimate_kwh)}<small>kWh</small></dd><p>{report && !report.capture_fresh ? '已记录 · 采集离线' : '已记录 · 截至当前'}</p></div>
-      <div><dt>所选月累计</dt><dd>{monthLoading ? <LoadingNumber/> : energyKwh(report?.summary.estimate_kwh)}<small>kWh</small></dd><p>{report ? `已记录 ${report.summary.recorded_days} 天` : '已记录累计'}{(report?.summary.comparison_basis_count ?? 0) > 1 && <span className="energy-segment-badge">分段估算</span>}</p></div>
-      <div><dt>所选月记录覆盖</dt><dd>{monthLoading ? <LoadingNumber/> : energyCoverage(report?.summary.coverage_ratio)}</dd><p>缺失时段不补算</p></div>
-      <div><dt>高覆盖日均</dt><dd>{monthLoading ? <LoadingNumber/> : energyKwh(report?.summary.high_coverage_day_average_kwh)}<small>kWh</small></dd><p>{report ? `${highCoverageDays} 天覆盖 ≥${highCoverageLabel}` : `覆盖 ≥${highCoverageLabel} 的结束日`}</p></div>
+      <div><dt>今日累计</dt><dd>{monthLoading ? <LoadingNumber/> : energyKwh(report?.today.estimate_kwh)}<small>kWh</small></dd>{report && !report.capture_fresh && <p>采集离线</p>}</div>
+      <div><dt>月用电量</dt><dd>{monthLoading ? <LoadingNumber/> : energyKwh(report?.summary.estimate_kwh)}<small>kWh</small></dd><p>{report ? `已记录 ${report.summary.recorded_days} 天` : '已记录累计'}{(report?.summary.comparison_basis_count ?? 0) > 1 && <span className="energy-segment-badge">分段估算</span>}</p></div>
+      <div><dt>月覆盖率</dt><dd>{monthLoading ? <LoadingNumber/> : energyCoverage(report?.summary.coverage_ratio)}</dd></div>
+      <div><dt>日均用电</dt><dd>{monthLoading ? <LoadingNumber/> : energyKwh(report?.summary.high_coverage_day_average_kwh)}<small>kWh</small></dd><p>{report ? `${highCoverageDays} 天覆盖率 ≥${highCoverageLabel}` : `覆盖 ≥${highCoverageLabel} 的结束日`}</p></div>
     </dl>}
     <div className="energy-view-toolbar">
         {!annual && <div className="energy-month-navigation"><h4 id="energy-month-heading">{energyMonthLabel(month)}</h4><div className="energy-month-buttons">
@@ -229,8 +229,8 @@ export default function EnergyUsageCard() {
       {report?.tracking_started_at && <span>开始记录于 {energyTimestamp(report.tracking_started_at, report.timezone)}</span>}</div>
     <details className="energy-method"><summary>统计口径 <ChevronDown size={14}/></summary>
       <p>按{report?.timezone === 'Asia/Shanghai' || !report ? '北京时间（UTC+8）' : `${report.timezone}（UTC${report.utc_offset}）`}自然日累计市电输入估算。电池放电能量不加入；连续确认的电池供电时段，市电输入记为 0。未覆盖时段保留空缺，不补算。</p>
-      <p>高覆盖日均取已结束且覆盖至少 {highCoverageLabel} 的日期，按实际记录的日累计求平均。今日只统计截至当前的已记录部分。记录启用前的时段也计入覆盖率的缺口。</p>
-      <p>不同设备、数据来源或估算口径显示为「分段估算」。各段保留原估算结果。同一口径下的正常供电模式切换仍可作为同期比较依据。</p>
+      <p>日均用电只统计已结束且覆盖率 ≥{highCoverageLabel} 的日期。启用前的时段计入缺口。</p>
+      <p>更换设备、数据源或估算方式时分段统计。</p>
     </details></>}
   </article>;
 }

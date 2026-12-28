@@ -25,7 +25,6 @@ export default function AnnualUsage({ onSelectMonth }: { onSelectMonth: (month: 
 
   return <section className="annual-usage" aria-labelledby="annual-usage-heading" aria-busy={!data && !error}>
     <h4 id="annual-usage-heading">近 12 个月用电</h4>
-    <p className="muted">按北京时间累计每月已记录的市电输入。本月统计截至当前，缺采时段不补算。</p>
     {error && <p role="status">{data ? '更新失败，以下为上次查询结果。' : '月度历史暂不可用，正在重试。'}</p>}
     {!data && !error && <p className="muted" role="status">正在读取月度历史…</p>}
     {data && !hasData && <p className="energy-chart-empty">近 12 个月暂无已记录用电。</p>}
@@ -78,7 +77,7 @@ export default function AnnualUsage({ onSelectMonth }: { onSelectMonth: (month: 
           </tr>;
         })}</tbody>
       </table></div>
-      <p className="muted">费用按各天生效的电价估算，多种币种分别显示。</p>
+      <p className="muted">费用按当日电价估算。</p>
     </>}
   </section>;
 }

@@ -77,20 +77,17 @@ async function fetchJson<T>(url: string, parentSignal: AbortSignal): Promise<T> 
 }
 
 function powerNote(sample: Sample | null | undefined, kind: 'ac' | 'battery') {
-  if (!sample) return '等待实时数据';
+  if (!sample) return null;
   const quality = kind === 'ac' ? sample.ac_estimate_quality : sample.battery_estimate_quality;
   if (quality === 'not_configured') return '尚未启用 · 前往功率校准设置';
   if (quality === 'charge_not_configured') return '回充尚未校准 · 前往校准助手';
   if (quality === 'battery_not_configured') return '电池放电尚未校准';
-  if (kind === 'ac' && sample.mode === 'battery') return '电池供电期间不提供此估算';
-  if (kind === 'battery' && ['online', 'charging'].includes(sample.mode)) return '外部供电中 · 电池未放电';
-  if (quality === 'warming_up') return '供电状态已切换 · 正在稳定读数';
-  if (quality === 'unsupported_voltage') return '当前适配器电压不适用已配置的模型';
+  if (quality === 'warming_up') return '读数稳定中';
+  if (quality === 'unsupported_voltage') return '适配器电压超出校准范围';
   if (quality === 'extrapolated') return '超出校准范围 · 仅供参考';
-  if (quality === 'custom_unverified') return '自定义系数 · 未独立验证 · 8 秒平滑';
   if (quality === 'invalid_data') return '设备读数暂不可用于估算';
   if (!quality || quality === 'unavailable') return '当前状态暂无可用估算';
-  return kind === 'ac' ? '含适配器损耗与回充 · 8 秒平滑' : '电池端 · 标称容量校准 · 8 秒平滑';
+  return null;
 }
 
 function App() {
@@ -100,6 +97,7 @@ function App() {
   const [apiError, setApiError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [history, setHistory] = useState<History>({ points: [], resolution_sec: 10 });
+  const [showBasis, setShowBasis] = useState(false);
   const [hours, setHours] = useState(24);
   const [sessionDays, setSessionDays] = useState(90);
   const [metric, setMetric] = useState('ac_input_estimate_w');
@@ -116,6 +114,16 @@ function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+  useEffect(() => {
+    if (!showBasis || tab !== 'diagnostics') return;
+    const details = document.querySelector<HTMLDetailsElement>('.diag-legacy');
+    if (details) {
+      details.open = true;
+      details.querySelector('summary')?.focus({ preventScroll: true });
+      details.scrollIntoView({ block: 'start' });
+    }
+    setShowBasis(false);
+  }, [showBasis, tab]);
   useEffect(() => {
     if (tab !== 'battery' || !focusCells) return;
     const heading = document.getElementById('cell-balance-heading');
@@ -174,6 +182,8 @@ function App() {
   const unit = metric.endsWith('_w') ? 'W' : metric === 'soc' ? '%' : ['cells', 'adapter_input_voltage_v', 'ups_output_voltage_v'].includes(metric) ? 'V' : 'mV';
 
   const heroMode = fresh && s && ['online', 'charging', 'battery'].includes(s.mode) ? s.mode : 'stale';
+  const powerHint = estimateIssue ? null : powerNote(currentSample, isBattery ? 'battery' : 'ac');
+  const profile = s?.calibration_profile ?? view?.calibration_validation?.profile;
   const powerLabel = isBattery ? '电池放电功率 · 估算' : '交流输入功率 · 估算';
   const powerValue = num(estimateIssue ? null : isBattery ? currentSample?.battery_energy_estimate_w : currentSample?.ac_input_estimate_w);
   const socSegments = currentSample && Number.isFinite(currentSample.soc) ? Math.max(0, Math.min(20, Math.round(currentSample.soc / 5))) : 0;
@@ -224,7 +234,6 @@ function App() {
         <div className="page-heading">
           <div className="page-title-block">
             <h1>{pageTitle}</h1>
-            <span className="page-subtitle">UGREEN US3000 120 W DC UPS · 采集与面板独立运行</span>
           </div>
           {isManagement ? (
             <nav className="management-nav range" aria-label="设备管理">
@@ -238,11 +247,11 @@ function App() {
         </div>
 
         {isBattery && <div className="power-alert" role="alert"><AlertTriangle size={21} /><div><strong>UPS 电池供电</strong><span>请检查外部电源</span></div>{Number.isFinite(currentSample?.soc) && <span className="power-alert-soc">当前电量 <strong>{num(currentSample?.soc, 0)}%</strong></span>}</div>}
-        {cellWarning && <div className={`cell-alert ${cellPresentation.tone}`} role="status"><AlertTriangle size={20} /><div><strong>{cellPresentation.tone === 'check' ? '电芯压差建议检查' : '电芯压差偏大'} · {num(currentSample?.cell_delta_mv, 0)} mV</strong><span>待机观察参考</span></div><button type="button" onClick={showCells}>查看电芯<ChevronRight size={15} /></button></div>}
-        {view?.source === 'replay' && <div className="notice">演示数据 · 用于功能预览，不代表 NAS 当前状态。</div>}
-        {!fresh && <div className="notice" role="status">{apiError ? '面板连接中断。' : '正在等待有效的 UPS 数据。'}{s ? ` 最近一次数据：${timeLabel(s.timestamp)}。实时数值已隐藏。` : ' 连接后将自动显示。'}</div>}
-        {fresh && estimateIssue && <div className="notice" role="status">功率估算与对应能量累计已暂停：{estimateIssue} 电量、电压等有效读数继续显示。<a href="#calibration">查看校准设置 ↗</a></div>}
-        {view?.storage_error && <div className="notice">{view.storage_error} 实时数据仍可查看。</div>}
+        {cellWarning && <div className={`cell-alert ${cellPresentation.tone}`} role="status"><AlertTriangle size={20} /><div><strong>{cellPresentation.tone === 'check' ? '电芯压差建议检查' : '电芯压差偏大'} · {num(currentSample?.cell_delta_mv, 0)} mV</strong></div><button type="button" onClick={showCells}>查看电芯<ChevronRight size={15} /></button></div>}
+        {view?.source === 'replay' && <div className="notice">演示数据 · 非 NAS 实时读数</div>}
+        {!fresh && <div className="notice" role="status">{apiError ? '面板连接中断。' : '正在等待有效的 UPS 数据。'}{s ? ` 最近一次数据：${timeLabel(s.timestamp)}。实时数值已隐藏。` : ' 连接后将自动显示。'} {tab !== 'diagnostics' && <a href="#diagnostics">检查连接 ↗</a>}</div>}
+        {fresh && estimateIssue && <div className="notice" role="status">{estimateIssue} 功率估算与用电累计已暂停。 {tab !== 'calibration' && <a href="#calibration">查看校准设置 ↗</a>}</div>}
+        {view?.storage_error && <div className="notice">{view.storage_error} {tab !== 'diagnostics' && <a href="#diagnostics">检查存储 ↗</a>}</div>}
 
         {tab === 'overview' ? <>
           <div className="overview-bento">
@@ -257,7 +266,7 @@ function App() {
                 </div>
                 <a className="power-calibration-link" href="#calibration">
                   <SlidersHorizontal size={13} />
-                  <span>{fresh ? '当前校准' : s ? '最近校准' : '校准设置'}{s || view?.calibration_validation?.profile ? ` · ${calibrationLabel(s?.calibration_profile ?? view?.calibration_validation?.profile)}` : ''}</span>
+                  <span>{!fresh && s ? '上次校准 · ' : ''}{profile === 'custom' ? '自定义校准 · 未独立验证' : profile && profile !== 'none' ? calibrationLabel(profile) : '功率校准'}</span>
                   <ChevronRight size={13} />
                 </a>
               </div>
@@ -268,7 +277,7 @@ function App() {
                 <article className="instrument-cell instrument-power">
                   <div className="metric-label"><Zap size={15} />{powerLabel}</div>
                   <div className="metric-value">{powerValue}<span>W</span></div>
-                  <div className="muted">{estimateIssue ? '校准信息异常 · 功率估算暂停' : powerNote(currentSample, isBattery ? 'battery' : 'ac')}</div>
+                  {powerHint && <div className="muted">{powerHint}</div>}
                 </article>
 
                 <article className="instrument-cell instrument-soc">
@@ -279,7 +288,6 @@ function App() {
                       <i key={i} className={i < socSegments ? 'filled' : ''} />
                     ))}
                   </div>
-                  <div className="muted">设备报告值 · 标称 43.2 Wh</div>
                 </article>
 
                 <button type="button" className="instrument-cell instrument-cells-btn" onClick={showCells}>
@@ -300,9 +308,9 @@ function App() {
               </div>
 
               <div className="power-caption">
-                <span>功率估算非 NAS 输出功率。<a href="#diagnostics">估算依据 ↗</a></span>
+                <a href="#diagnostics" onClick={() => setShowBasis(true)}>估算依据 ↗</a>
                 <details className="telemetry-details">
-                  <summary>详细电压与充放电读数</summary>
+                  <summary>更多读数</summary>
                   <dl className="telemetry-readings">
                     <div><dt>电池组电压 · 额定 43.2 Wh</dt><dd>{num(currentSample?.battery_voltage, 3)} <small>V</small></dd></div>
                     <div><dt>适配器输入 · 直流侧</dt><dd>{num(currentSample?.input_voltage, 3)} <small>V</small></dd></div>
@@ -311,7 +319,7 @@ function App() {
                     <div><dt>电池充电功率 · 估算</dt><dd>{num(currentSample?.battery_charge_power_candidate_w)} <small>W</small></dd></div>
                     <div><dt>电池放电电流 · 估算</dt><dd>{num(currentSample?.battery_discharge_current_candidate_a, 3)} <small>A</small></dd></div>
                   </dl>
-                  <p className="telemetry-note">电流为设备换算值，尚无独立精度验证；放电功率校准不改变这里的电流。<a href="#diagnostics">数据说明 ↗</a></p>
+                  <p className="telemetry-note">电流为换算值，精度未验证。<a href="#diagnostics" onClick={() => setShowBasis(true)}>数据说明 ↗</a></p>
                 </details>
               </div>
             </section>
@@ -321,14 +329,13 @@ function App() {
             </div>
           </div>
 
-          <OverviewBrief view={view} fresh={!!fresh} estimateIssue={estimateIssue} />
+          <OverviewBrief fresh={!!fresh} />
 
           <section className="overview-trend">
             <article className="panel trend">
               <div className="panel-heading trend-header">
                 <div>
                   <h3 id="running-trend-heading" tabIndex={-1}>运行趋势 <span>{unit}</span></h3>
-                  <p>{metric === 'ac_input_estimate_w' ? '交流输入估算 · 电池供电期间留空' : metric === 'battery_energy_estimate_w' ? '电池端估算 · 外部供电期间留空' : metric === 'cell_delta_mv' ? '同时查看压差均值与峰值 · 中断时段留空' : '历史趋势 · 中断时段留空'}</p>
                 </div>
                 <div className="range history-range" role="group" aria-label="趋势时间范围">
                   {historyRanges.map(range => (
@@ -362,6 +369,7 @@ function App() {
                 <details className="history-coverage">
                   <summary>{historySummary(history)}</summary>
                   <p>{historyCoverage(history)}</p>
+                  <p>{metric === 'ac_input_estimate_w' ? '电池供电期间留空。' : metric === 'battery_energy_estimate_w' ? '外部供电期间留空。' : '采集中断时留空。'}</p>
                   <p>{historyResolution(history.resolution_sec)}{metric === 'cell_delta_mv' ? '峰值是统计周期内实际记录的最大压差。' : ''}</p>
                 </details>
               )}
@@ -390,28 +398,19 @@ function App() {
               <section className="diagnostic-grid">
                 <article className="panel">
                   <h3>数据来源与精度</h3>
-                  <p>实时数据来自本机 UPS USB 遥测。电量、电压为设备报告值；功率和电池电流属于估算值。</p>
+                  <p>电量和电压由设备报告。电流为换算值，不受放电功率校准影响。</p>
                   <h3>交流输入功率</h3>
-                  <p>{calibrated ? localCalibration ? '已启用开发样机 19 V 适配器校准，包含回充补偿，采用 8 秒平滑。' : '已启用自定义系数，采用 8 秒平滑；自定义估算未经过独立验证。' : '当前尚未启用适用于此设备的功率校准。电量、电压和设备电流仍正常显示；功率主卡在配置校准后提供估算。'}面板运行不读取智能插座。</p>
-                  <p>开源安装默认不套用其他设备的校准系数。可在<a href="#calibration">功率校准</a>中查看实际生效的系数，或依据本机测量调整自定义系数。</p>
+                  <p>交流输入包含适配器损耗、UPS 自耗和回充，不等于 NAS 输出功率。</p>
+                  <p>{calibrated ? localCalibration ? '使用 19 V 样机系数。' : '自定义系数未独立验证。' : '功率估算未启用。'}<a href="#calibration">功率校准 ↗</a></p>
                   {localCalibration && <p>开发样机配置的非充电独立样本平均绝对误差约 1.4 W；充电时段后半段验证约 1.1 W，最大约 4.6 W。验证范围约 58–83 W，不代表全量程精度。更换适配器、固件或接线后需要重新校准。</p>}
-                  <p>开发样机配置超出已验证负载或充电电流范围时标注“仅供参考”；电池供电时不提供交流估算。电池侧功率与电流未经过独立直流仪表校准，不能视作 NAS 输出功率。</p>
-                  <h3>电池供电功率</h3>
-                  <p>电池放电功率表示电池端释放能量的速率，包含 UPS 转换损耗，与 NAS 输出功率不同。开发样机配置使用 43.2 Wh 标称能量及长放电电量趋势校准，并作 8 秒平滑；假设实际容量接近标称、SOC 近似能量比例。容量衰减可能使估算偏高，尚无独立仪表精度验证。</p>
-                  <h3>放电能量记录</h3>
-                  <p>逐次记录的 Wh 仅估算首末电池供电采样之间的电池端能量。使用相邻有效样本的未平滑放电原始功率乘以记录时的电池放电倍率积分；与主卡的 8 秒平滑功率显示不同。采样缺口不补算，覆盖率与供电会话是否完整分别标注。观测范围、校准依据不同的记录不汇总成范围总 Wh，也不反推满容量或健康百分比。</p>
-                  <h3>电芯压差参考</h3>
-                  <p>分级只在连续外部供电且电池未充电满 30 分钟后使用，当前参考区间还需持续 2 分钟才确认。充放电期间只展示工况和原始读数；中断后重新观察。阈值为参考值，未获厂家验证，压差不等于电池容量或健康度。</p>
-                  <h3>历史与状态</h3>
-                  <p>状态切换和数据中断分别记录。不同计算版本的历史分开存储；无数据时留空。设备未提供可用的续航与负载率，因此不展示。</p>
+                  <h3>电池放电</h3>
+                  <p>电池端功率包含转换损耗。实时功率按 8 秒平滑，放电量按有效原始采样累计，缺失时段不补算。</p>
+                  <p>电池倍率未经独立仪表验证。放电量仅供参考，不能推算健康度。</p>
                 </article>
                 <article className="panel">
                   <h3>连接与记录</h3>
                   <dl>
                     {[
-                      ['校准配置', calibrationLabel(s?.calibration_profile ?? view?.calibration_validation?.profile)],
-                      ['采集连接', fresh ? '正常' : '等待恢复'],
-                      ['历史存储', view ? view.storage_error || '正常' : '等待数据'],
                       ['有效报文', view?.diagnostics?.frames ?? '—'],
                       ['丢弃报文', view?.diagnostics?.dropped ?? '—'],
                       ['系统 UPS 服务', nut?.fresh ? '已连接' : '暂不可用'],
@@ -435,7 +434,7 @@ function App() {
         )}
 
         <footer>
-          <span><ShieldCheck size={14} />面板不执行关机或 UPS 控制 · 采集与保护独立运行</span>
+          <span><ShieldCheck size={14} />只读监控</span>
           <span>US3000 Monitor · v{__APP_VERSION__}</span>
         </footer>
       </main>

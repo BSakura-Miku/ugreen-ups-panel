@@ -36,14 +36,14 @@
   --surface-2: #f7f9fb;
   --soft: #e9eff4;
   --ink: #14202b;
-  --muted: #596978;
+  --muted: #4a5d6c;
   --line: #dce3ea;
   --line-strong: #c5d0db;
-  --lime: #0f8a62;
-  --accent-green: #0f8a62;
-  --accent-blue: #1470b5;
-  --accent-amber: #b4690e;
-  --accent-red: #c93b32;
+  --lime: #076646;
+  --accent-green: #076646;
+  --accent-blue: #0d5791;
+  --accent-amber: #854600;
+  --accent-red: #a12c26;
   --green-soft: rgba(15, 138, 98, 0.11);
   --blue-soft: rgba(20, 112, 181, 0.11);
   --amber-soft: rgba(180, 105, 14, 0.12);
@@ -319,6 +319,7 @@ main {
 
 .management-nav {
   display: inline-flex;
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
@@ -1722,7 +1723,7 @@ h3 {
 
 .spec-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   border: 0;
   padding: 0;
@@ -1935,6 +1936,8 @@ h3 {
 
 /* Capacity, Sessions, Usage Analysis, Timeline, Calibration, Diagnostics */
 .capacity-state,
+.capacity-state.observing,
+.update-service-status,
 .energy-day-status,
 .energy-segment-badge,
 .session-quality,
@@ -2131,10 +2134,33 @@ h3 {
   background: var(--lime);
 }
 
-.diag-top-grid {
+.management-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.management-summary > div {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.management-summary dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.management-summary dd {
+  text-align: left;
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+
+.diag-legacy {
+  scroll-margin-top: 96px;
 }
 
 .diag-checks {
@@ -2180,8 +2206,8 @@ footer {
   .spec-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .diag-top-grid {
-    grid-template-columns: 1fr;
+  .management-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2344,4 +2370,70 @@ footer {
   .mini-cell-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+:root[data-theme='light'] .skip-link {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+:root[data-theme='light'] :is(
+  .telemetry-note, .timeline-list time, .energy-summaries dd small, .energy-summaries p,
+  .energy-day-totals small, .energy-day-coverage p, .energy-hourly-chart figcaption,
+  .energy-hour-details th, .energy-hour-details td, .usage-comparisons small, .session-record-count,
+  .cell-balance-delta > div > span, .cell-observation span, .cell-observation p,
+  .cell-recent-window span, .cell-recent-window small, .cell-recent-window p,
+  .cell-history-actions span, .cell-threshold-details dt, .cell-threshold-details p,
+  .capacity-index small, .capacity-values small, .capacity-progress-label,
+  .capacity-values dd > span, .capacity-timestamps, .capacity-details p, .capacity-reset-area span,
+  .session-detail dt, .session-energy-details p, .session-energy-details li,
+  .session-summary span, .session-summary small, .session-summary-details span, .session-scope p,
+  .diagnostic-grid dt, .calibration-values dt, .diag-details small, .diag-alarm span, .diag-summary-note, .diag-channel-values span,
+  .diag-trend-legend span, .diag-channel-values small, .diag-trend-empty, .diag-observation-stats span, .diagnostic-grid p,
+  .calibration-step-title p, .calibration-step-description, .calibration-step-formula,
+  .calibration-existing-base p, .calibration-source, .update-key-help
+) {
+  color: var(--muted);
+}
+
+:root[data-theme='light'] :is(
+  .export-btn, .energy-method summary, .energy-calendar-date span, .energy-calendar-date small, .energy-hour-details summary,
+  .cell-observation strong, .cell-recent-window h4, .cell-recent-window strong,
+  .session-energy-value strong, .session-energy-details summary,
+  .capacity-section-label h4, .capacity-section-label span, .capacity-advice,
+  .capacity-values strong, .capacity-details summary, .diag-details summary, .diag-alarm p,
+  .diag-check-detail summary, .diag-observation > summary, .diag-observation-stats strong,
+  .diag-legacy > summary, .calibration-assistant-intro, .calibration-voltage label,
+  .calibration-meter-field label, .calibration-fields label, .calibration-formulas p,
+  .update-service-note p
+) {
+  color: var(--ink);
+}
+
+:root[data-theme='light'] :is(.diag-channel-a, .update-link) {
+  color: var(--accent-blue);
+}
+
+:root[data-theme='light'] :is(.diag-channel-b, .calibration-result-error, .cell-lowest-tag) {
+  color: var(--accent-amber);
+}
+
+:root[data-theme='light'] :is(.capacity-reset-confirm, .calibration-primary, .update-button-primary) {
+  background: var(--lime);
+  color: white;
+}
+
+.timeline-list header {
+  height: auto;
+  border: 0;
+  color: var(--ink);
+}
+
+:root[data-theme='light'] :is(.cell-alert, .cell-alert button, .update-feedback) {
+  color: var(--ink);
+  background: var(--amber-soft);
+}
+
+:root[data-theme='light'] .cell-alert.check {
+  background: var(--red-soft);
 }

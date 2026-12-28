@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Check, FlaskConical, Play, RotateCcw } from 'lucide-react';
+import { ArrowDown, Check, Play, RotateCcw } from 'lucide-react';
 import type { CalibrationConfig, CalibrationVoltage, LiveView } from './types';
 import { applySuggestion, coefficientSource, formatCoefficient } from './calibrationDraft';
 import type { AssistantSuggestion, CalibrationDraft, CoefficientKey } from './calibrationDraft';
@@ -26,7 +26,7 @@ export function VoltageSelector({ id, voltage, confirmed, inputVoltage, disabled
       </select>
       <button type="button" className="calibration-secondary" disabled={disabled || voltage === null || confirmed} onClick={onConfirm}>{confirmed ? <><Check size={14} />档位已确认</> : '确认此档位'}</button>
     </div>
-    <p className="muted">{typeof inputVoltage === 'number' && Number.isFinite(inputVoltage) ? `当前适配器输入 ${inputVoltage.toFixed(2)} V。` : '当前没有可用的适配器输入电压。'}{confirmed && voltage !== null ? `采样范围 ${voltage - 1}–${voltage + 1} V。` : '预选仅参考适配器输入，请对照铭牌确认或纠正后继续。'}</p>
+    <p className="muted">{typeof inputVoltage === 'number' && Number.isFinite(inputVoltage) ? `当前适配器输入 ${inputVoltage.toFixed(2)} V。` : '当前没有可用的适配器输入电压。'}{confirmed && voltage !== null ? `采样范围 ${voltage - 1}–${voltage + 1} V。` : '请按适配器铭牌确认额定电压。'}</p>
   </div>;
 }
 
@@ -135,18 +135,17 @@ export default function CalibrationAssistant({ live, liveFresh, liveAge, enabled
     setChargeSampling(createSamplingState('charging', draft.voltage)); setChargeBaseToken(baseToken); setChargeWatts(''); setContextNotice('');
   }
 
-  return <details className="panel calibration-assistant"><summary>开始或继续交流功率校准</summary>
-    <div className="panel-heading"><div><h3><FlaskConical size={18} />交流功率校准助手</h3><p>用插座功率计分两步估算系数，也可以只完成第一步。</p></div><span className="calibration-badge">手动核对后保存</span></div>
+  return <details className="panel calibration-assistant"><summary>交流功率校准助手</summary>
     {!supportsV2 ? <p className="notice" role="status">当前采集器不支持分步校准。请先更新宿主机采集器；下方仍可填写旧版的三个校准系数。</p> : <>
-      <p className="calibration-assistant-intro">只填写接在适配器前的智能插座或交流数显功率计读数（W）。让负载保持稳定，观察并记下每次 30 秒采样同期的功率，采样结束后再填写。采样至少需要 12 条独立读数，相关原始读数的波动不能超过均值的 10%。</p>
+      <p className="calibration-assistant-intro">保持负载稳定，记录采样期间（30 秒）适配器前端的插座功率（W），结束后填写。系数需手动保存。</p>
+      <details><summary>采样要求</summary><p className="muted">至少 12 条独立读数，波动不超过均值的 10%。供电、设备、来源或配置变化，读数倒序或间隔超过 5 秒时重新计时。</p></details>
       <VoltageSelector id="assistant-voltage" voltage={draft.voltage} confirmed={draft.voltageConfirmed} inputVoltage={streamFresh ? sample?.adapter_input_voltage_v : null} disabled={!enabled} onChange={onVoltageChange} onConfirm={onConfirmVoltage} />
-      {!enabled && <p className="notice" role="status">{disabledReason || '校准配置尚未就绪，请查看下方检查结果。'}</p>}
+      {!enabled && disabledReason && <p className="notice" role="status">{disabledReason}</p>}
       {enabled && !streamFresh && <p className="notice" role="status">实时采样已中断或超过 5 秒未更新。正在采集的窗口会重置，恢复后可继续；已完成的窗口保持冻结。</p>}
       {contextNotice && <p className="notice" role="status">{contextNotice}</p>}
       {draft.voltageConfirmed ? <div className="calibration-steps">
         <section className="calibration-step" aria-labelledby="calibration-step-base">
           <div className="calibration-step-title"><span>1</span><div><h4 id="calibration-step-base">交流基底 a</h4><p>外部供电，电池未充电</p></div></div>
-          <p className="calibration-step-description">等待充电停止并保持负载稳定，记录这次采样期间的插座功率。</p>
           <button type="button" className="calibration-secondary" disabled={!ready} onClick={startBase}>{baseSampling ? <RotateCcw size={14} /> : <Play size={14} />}{baseSampling ? '重新采样 30 秒' : '开始 30 秒采样'}</button>
           <SamplingProgress state={baseSampling} />
           <div className="calibration-meter-field"><label htmlFor="calibration-base-watts">同期稳定的插座功率（W）</label><input id="calibration-base-watts" type="text" inputMode="decimal" autoComplete="off" placeholder="完成采样后填写" disabled={!ready || !baseSampling?.window} value={baseWatts} onChange={event => setBaseWatts(event.target.value)} aria-describedby="calibration-base-formula" /></div>
@@ -157,8 +156,8 @@ export default function CalibrationAssistant({ live, liveFresh, liveAge, enabled
           {active?.schema === 1 && active.coefficients && <p className="muted">旧配置没有已确认的电压档位，请重新完成第一步，或在下方手动填写交流系数。</p>}
         </section>
         <details className="calibration-step" aria-labelledby="calibration-step-charge"><summary>第二步 · 回充补偿（可选）</summary>
-          <div className="calibration-step-title"><span>2</span><div><h4 id="calibration-step-charge">回充补偿 b <small>可选</small></h4><p>外部供电，电池正在充电</p></div></div>
-          <p className="calibration-step-description">保留第一步系数，等待稳定回充。平均回充原始功率至少需要 2 W。</p>
+          <div className="calibration-step-title"><span>2</span><div><h4 id="calibration-step-charge">回充补偿 b</h4><p>外部供电，电池正在充电</p></div></div>
+          <p className="calibration-step-description">稳定回充时，平均原始功率须达到 2 W。</p>
           <button type="button" className="calibration-secondary" disabled={!ready || selectedBase === null} onClick={startCharge}>{chargeSampling ? <RotateCcw size={14} /> : <Play size={14} />}{chargeSampling ? '重新采样 30 秒' : '开始 30 秒采样'}</button>
           {selectedBase === null ? <p className="muted">先完成第一步，或确认沿用同档位的现有基底系数。</p> : <p className="muted">本步使用 a = <span title={String(selectedBase)}>{formatCoefficient(selectedBase)}</span>；a 改变后，本步采样与建议会清除。</p>}
           <SamplingProgress state={chargeSampling} />
@@ -167,15 +166,14 @@ export default function CalibrationAssistant({ live, liveFresh, liveAge, enabled
           {chargeWatts && chargeResult?.error && <p className="calibration-result-error" role="status">{chargeResult.error}</p>}
           {chargeResult?.value !== null && chargeResult?.value !== undefined && <p className="calibration-calculated">建议 b <strong title={String(chargeResult.value)}>{formatCoefficient(chargeResult.value)}</strong></p>}
         </details>
-      </div> : <p className="muted">先确认适配器铭牌上的额定电压，再开始采样。</p>}
+      </div> : null}
       {preview && suggestion && <div className="calibration-preview">
         <h4>填入前预览 · {suggestion.voltage} V</h4>
-        <p className="muted">下面比较当前草稿与即将填入的数值。未改动的已有系数保留完整精度；电池放电系数需另行校准。</p>
+        <p className="muted">电池放电系数需另行校准。</p>
         <div className="calibration-preview-rows">{rows.map(row => <div key={row.key}><span>{row.label}</span><div className="calibration-preview-change"><span title={draft.values[row.key]}>{draft.values[row.key] ? formatCoefficient(Number(draft.values[row.key])) : '未校准'}</span><ArrowDown size={13} aria-label="变为" /><strong title={preview.values[row.key]}>{preview.values[row.key] ? formatCoefficient(Number(preview.values[row.key])) : '未校准'}</strong></div><small>{coefficientSource(preview, row.key)}</small></div>)}</div>
-        {!suggestion.includeCharge && <p className="muted">回充暂未产生有效建议，本次只填入交流基底。同档位的现有回充系数继续保留；尚未配置时保持留空。</p>}
+        {!suggestion.includeCharge && <p className="muted">仅填入交流基底，保留同档位的回充系数。</p>}
         <button type="button" className="calibration-primary" disabled={!ready} onClick={() => onApply(suggestion)}>填入自定义配置</button><p className="muted">填入后请核对下方表单，再点击“保存配置”使其生效。</p>
       </div>}
-      <p className="calibration-assistant-footnote">采样中若供电状态、设备、数据来源或计算配置变化，或采样倒序、间隔超过 5 秒，将从头计时。助手不会自动保存系数。</p>
     </>}
   </details>;
 }

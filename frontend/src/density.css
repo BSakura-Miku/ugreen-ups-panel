@@ -178,7 +178,7 @@ footer{margin:20px 0;font-size:12px}
 .diag-check-detail strong{font-size:12px;line-height:1.5}
 .diag-checks p{font-size:12px;line-height:1.6;margin:0 0 8px 16px}
 .diag-status{font-size:12px;line-height:1.4;padding:3px 6px}
-.diag-check-warning{color:#f0c78d!important}
+.diag-check-warning{color:var(--accent-amber)!important}
 .diag-status-error{color:#ffe1d7;border-color:#d68065;background:#723629}
 .diag-status-warning{color:#ffe1ac;border-color:#bd8640;background:#624215}
 .diag-system-grid{gap:18px;margin-top:13px}

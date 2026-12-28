@@ -235,7 +235,7 @@ export function collectorUpdateHttpError(status: number): string {
 
 export function collectorConnectionNotice(status: CollectorUpdateStatus | null): string {
   const messages: Record<string, string> = {
-    endpoint_missing: '面板未找到更新服务入口，请检查是否已配置服务挂载；无法据此确认宿主是否安装。',
+    endpoint_missing: '未找到更新服务入口，请检查挂载配置。',
     permission_denied: '面板没有权限访问更新服务，请检查挂载目录与服务入口的组权限。',
     connection_refused: '更新服务入口拒绝连接，请检查宿主服务是否正在监听。',
     timeout: '更新服务响应超时，请检查宿主服务的运行状态。',

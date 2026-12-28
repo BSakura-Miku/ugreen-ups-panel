@@ -10,10 +10,8 @@ const protections = [
 const specs = [
   ['43.2 Wh', '整机标称 14.4 V · 3000 mAh'],
   ['4S · 3 Ah', '4 × 3000 mAh 串联（宣传 12000 mAh）'],
-  ['12 V / 10 A', '电池供电额定输出 · 120 W Max'],
   ['约 121 × 80 × 30 mm', '拆解样机的机身尺寸 · 不含底座'],
   ['约 439 g', '拆解样机重量'],
-  ['0 s', '产品标称切换时间'],
 ];
 
 const chips = [
@@ -31,17 +29,16 @@ export default function HardwareProfile() {
         <div className="hardware-intro">
           <div>
             <div className="hardware-badges">
-              <span className="hardware-badge">型号 US3000</span>
               <span className="hardware-badge">官方编码 45617</span>
               <span className="hardware-badge">实测组合 DXP4800 Plus</span>
             </div>
             <h2>UGREEN US3000 直流 UPS</h2>
-            <p>串联锂电池管理负责储能与通讯监测，独立电源路径负责市电直通与断电无缝切入 12 V 稳压输出。</p>
+            <p>市电直通，断电后切换至 12 V 稳压输出。</p>
           </div>
           <div className="hardware-ratings">
             <div className="hardware-rating">
               <strong>120<span>W</span></strong>
-              <span>额定最大输出</span>
+              <span>电池输出 · 12 V / 10 A</span>
             </div>
             <div className="hardware-rating">
               <strong>0<span>s</span></strong>
@@ -86,16 +83,15 @@ export default function HardwareProfile() {
       </article>
 
       <article className="panel">
-        <h3><ShieldCheck size={16} />九重防护、适配机型与包装清单</h3>
+        <h3><ShieldCheck size={16} />防护与兼容性</h3>
         <div className="protection-grid" aria-label="九重安全防护">
           {protections.map(item => <span key={item} className="protection-pill">{item}</span>)}
         </div>
         <dl className="hardware-dl">
-          <div><dt>绿联中国商品页列出的机型</dt><dd>DH2600、DX4600 系列、DXP4800 系列、DXP480T Plus。系统要求见商品页。</dd></div>
-          <div><dt>产品适配与本面板实测</dt><dd>绿联国际站另列有 DXP2800 搭配 US3000 的套餐。本面板在 DXP4800 Plus 与 US3000 的组合上验证。</dd></div>
-          <div><dt>包装清单</dt><dd>US3000 主机（含自带输出线）、桌面底座支架、USB-A 转 USB-C 数据线、说明书（不含电源适配器）</dd></div>
+          <div><dt>绿联中国站</dt><dd>DH2600、DX4600 系列、DXP4800 系列、DXP480T Plus。系统要求见商品页。</dd></div>
+          <div><dt>绿联国际站</dt><dd>另有 DXP2800 与 US3000 套装。</dd></div>
         </dl>
-        <p className="muted">适配范围与功能说明来自绿联官方商品页面，非本面板在线扫描结果。</p>
+        <details><summary>包装清单</summary><p className="muted">US3000（含输出线）、底座、USB-A 转 USB-C 数据线和说明书。不含电源适配器。</p></details>
       </article>
 
       <article className="panel">
@@ -106,7 +102,7 @@ export default function HardwareProfile() {
           <div><dt>整机电池标称</dt><dd>14.4 V · 3000 mAh（即 43.2 Wh；串联后容量仍为 3 Ah）</dd></div>
           <div><dt>内部结构</dt><dd>控制板与功率板分层布置，电池组带多路采样与独立温度探头</dd></div>
         </dl>
-        <p className="muted">器件与内部结构来自拆解样机与官方产品规格，不代表已通过 USB 读取到本机芯片序列号；43.2 Wh 不等同于实测可用放电能量。</p>
+        <p className="muted">43.2 Wh 为标称能量，实际可用能量随负载而变。</p>
         <div className="source-links">
           <a href="https://www.lulian.cn/product/1227.html" target="_blank" rel="noreferrer">绿联官方商品页 ↗</a>
           <a href="https://www.chongdiantou.com/archives/1749216234051.html" target="_blank" rel="noreferrer">充电头网拆解 ↗</a>

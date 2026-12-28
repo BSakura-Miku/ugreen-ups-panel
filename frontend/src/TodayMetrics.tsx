@@ -32,7 +32,7 @@ export default function TodayMetrics() {
           {error
             ? '查询暂不可用，正在重试'
             : current
-              ? `均功率 ${typeof current.day.average_power_w === 'number' && Number.isFinite(current.day.average_power_w) ? `${current.day.average_power_w.toFixed(1)} W` : '—'}${current.capture_fresh ? '' : ' · 采集离线'}`
+              ? `平均功率 ${typeof current.day.average_power_w === 'number' && Number.isFinite(current.day.average_power_w) ? `${current.day.average_power_w.toFixed(1)} W` : '—'}${current.capture_fresh ? '' : ' · 采集离线'}`
               : '正在读取今日记录'}
         </p>
       </div>
@@ -48,12 +48,12 @@ export default function TodayMetrics() {
             : !current ? '正在读取今日费用'
             : current.cost?.rate == null
               ? '未设置电价 · 可在用电分析中配置'
-              : `${current.cost.rate} ${current.cost.currency === 'CNY' ? '元' : current.cost.currency} / kWh · 不补算缺采`}
+              : `${current.cost.rate} ${current.cost.currency === 'CNY' ? '元' : current.cost.currency}/kWh`}
         </p>
       </div>
       <div className="today-coverage">
         <div className="today-coverage-row">
-          <span>今日记录覆盖</span>
+          <span>记录覆盖率</span>
           <strong>{error ? '—' : energyCoverage(ratio)}</strong>
         </div>
         <div className="today-coverage-track" aria-hidden="true">

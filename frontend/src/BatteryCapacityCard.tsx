@@ -84,7 +84,7 @@ function CapacityArchiveList() {
 }
 
 function CapacityRecent({ rows }: { rows: BatteryCapacityReport['recent'] }) {
-  return <details className="capacity-details capacity-observations"><summary>近期放电候选 · {rows.length} 条 <ChevronDown size={14}/></summary>
+  return <details className="capacity-details capacity-observations"><summary>放电记录 · {rows.length} 条 <ChevronDown size={14}/></summary>
     <div className="capacity-history"><p>以下为已完成的 90%→80% 区间。未匹配样本可供核对，指数仍按匹配记录计算。</p>
       {rows.length > 0 ? <div className="capacity-history-table" tabIndex={0} role="region" aria-label="近期放电候选表"><table>
         <thead><tr><th scope="col">结束时间</th><th scope="col">估算能量</th><th scope="col">平均负载</th><th scope="col">覆盖率</th><th scope="col">判定</th></tr></thead>
@@ -151,40 +151,47 @@ export default function BatteryCapacityCard() {
   const accumulating = !!visibleReport && !blocked && view.sampleCount < 3;
   const baseline = blocked ? null : visibleReport.baseline;
   const progress = view.showProgress ? visibleReport?.progress : null;
+  const showAdvice = blocked || view.historical || !baseline ||
+    (visibleReport?.reason && !['waiting_start', 'waiting_external'].includes(visibleReport.reason));
   const resetReady = !!visibleReport?.current_basis && visibleReport.capture_fresh && visibleReport.reason !== 'stale' && !resetPending;
   const observationLabel = view.historical ? '上次观测' : view.isBaseline ? '基线记录' : '最近比较';
 
   return <article className={`panel battery-capacity capacity-tone-${view.tone}`} aria-labelledby="battery-capacity-heading">
-    <div className="panel-heading capacity-heading"><div><h3 id="battery-capacity-heading"><Gauge size={18}/>相对容量参考</h3>
-      <p>{visibleReport?.epoch ? <>参考起点 · {capacityDate(visibleReport.epoch.activated_at)}</> : readError ? '等待参考服务恢复' : '当前校准阶段 · 同区间能量比较'}</p>
-    </div><span className={`capacity-state ${view.tone}`}>{view.label}</span></div>
+    <div className="panel-heading capacity-heading"><div><h3 id="battery-capacity-heading"><Gauge size={18}/>相对容量</h3>
+      <p>{visibleReport?.epoch ? <>参考起点 · {capacityDate(visibleReport.epoch.activated_at)}</> : readError ? '等待参考服务恢复' : '当前校准阶段'}</p>
+    </div><span className={`capacity-state ${view.tone}`}>{view.historical ? '历史记录' : view.label}</span></div>
     <div className="capacity-body">
-      <div className="capacity-index"><span>{accumulating ? '匹配记录进度' : view.historical && view.index !== null ? '上次观测指数' : '相对参考指数'}</span>
-        <strong className={accumulating ? "capacity-collecting" : ""}>{accumulating ? `样本积累中 · ${view.sampleCount}/3` : <>{capacityIndexLabel(view.index)}{view.index !== null && <small>%</small>}</>}</strong>{accumulating && view.index !== null && <p>初步参考 {capacityIndexLabel(view.index)}% · 不代表健康度</p>}
-        <p>{view.isBaseline ? '本次校准基线 = 100%' : view.index !== null ? '相对本次校准基线' : '等待有效参考记录'}</p>
+      <div className="capacity-index">
+        <span>{accumulating ? '已匹配放电' : view.historical ? '上次相对容量' : '相对校准基线'}</span>
+        {accumulating ? <strong className="capacity-collecting">{view.sampleCount} / 3</strong>
+          : <strong>{capacityIndexLabel(view.index)}{view.index !== null && <small>%</small>}</strong>}
+        {accumulating && view.index !== null && <p>{view.isBaseline ? '校准基线 100%' : `初步参考 ${capacityIndexLabel(view.index)}%`}</p>}
       </div>
-      <div className="capacity-observation"><div className="capacity-section-label"><h4>90% → 80% 区间观察</h4><span>匹配放电 <strong>{view.sampleCount} / 3</strong></span></div>
-        <progress value={progress?.completed_pp ?? 0} max={10} aria-label="本轮 90% 至 80% 连续放电观察进度" />
-        <div className="capacity-progress-label">{progress ? <><span>已记录 {capacityNumber(progress.completed_pp, 0)} / 10 个百分点</span><span>当前 {capacityNumber(progress.current_soc, 0)}%</span></>
-          : <span>{readError ? '暂时无法读取观察进度' : view.historical ? '采集离线 · 连续观察暂停' : blocked ? '等待比较条件就绪' : baseline ? '等待下一次完整区间记录' : '等待完整区间记录'}</span>}</div>
-        <p className="capacity-advice">{view.advice}</p>
+      <div className="capacity-observation">
+        <div className="capacity-section-label">
+          <h4>90% → 80% 放电区间</h4>
+          {!accumulating && !blocked && <span>已匹配 {view.sampleCount} 次</span>}
+        </div>
+        {progress && <>
+          <progress value={progress.completed_pp} max={10} aria-label="本轮 90% 至 80% 连续放电观察进度" />
+          <div className="capacity-progress-label"><span>已记录 {capacityNumber(progress.completed_pp, 0)} / 10 个百分点</span><span>当前 {capacityNumber(progress.current_soc, 0)}%</span></div>
+        </>}
+        {showAdvice && <p className="capacity-advice">{view.advice}</p>}
       </div>
       <dl className="capacity-values"><div><dt>固定基线</dt><dd><strong>{capacityNumber(baseline?.estimate_wh, 2)} <small>Wh</small></strong><span>平均负载 {capacityNumber(baseline?.avg_power_w)} W</span></dd></div>
-        <div><dt>{comparison ? `最近 ${comparison.count} 次中位数` : '匹配记录中位数'}</dt><dd><strong>{capacityNumber(comparison?.estimateWh, 2)} <small>Wh</small></strong><span>平均负载中位数 {capacityNumber(comparison?.avgPowerW)} W</span></dd></div>
+        <div><dt>{comparison ? `最近 ${comparison.count} 次中位数` : '近期中位数'}</dt><dd><strong>{capacityNumber(comparison?.estimateWh, 2)} <small>Wh</small></strong><span>负载中位数 {capacityNumber(comparison?.avgPowerW)} W</span></dd></div>
       </dl>
     </div>
     <div className="capacity-timestamps"><span>{view.observationTimestamp ? <>{observationLabel} · {capacityDate(view.observationTimestamp)}</> : readError ? '参考记录 · 暂不可用' : '完整区间 · 尚未记录'}</span>
       {visibleReport?.sample_timestamp && <span>{view.historical ? '最后采样' : '采样截至'} · {capacityDate(visibleReport.sample_timestamp)}</span>}</div>
     {visibleReport && <CapacityRecent rows={visibleReport.recent}/>}
     <details className="capacity-details capacity-observations" onToggle={event => setShowArchives(event.currentTarget.open)}>
-      <summary>历史基线归档 <ChevronDown size={14}/></summary>
+      <summary>历史基线 <ChevronDown size={14}/></summary>
       {showArchives && <CapacityArchiveList key={report?.epoch?.id ?? 'archived'}/>}
     </details>
-    <details className="capacity-details"><summary>参考方式与记录说明 <ChevronDown size={14}/></summary>
-      <p>参考起点固定在当前校准阶段。之后首个合格的 90%→80% 连续放电区间建立基线，定义为 100%；后续记录不会滚动替换它。</p>
-      <p>仅比较相同电量区间、相同设备与电池放电校准依据，平均负载与基线相差不超过 ±{capacityNumber((visibleReport?.criteria.load_tolerance ?? .1) * 100, 0)}% 的独立放电周期。最近最多 3 次匹配记录的能量中位数除以基线能量，得到相对参考指数；不足 3 次为初步观察。记录按自然发生的供电过程积累。</p>
-      <p>采样中断或电量异常会中止本轮观察；负载波动过大、未完整覆盖区间的记录不参与比较。当前无法获知电池温度，温度变化与电量估算偏差仍可能影响结果。这个指数反映相对本次校准阶段的变化，不是出厂健康度（SOH）。</p>
-      {visibleReport?.status === 'incompatible' && visibleReport.baseline && <p className="capacity-history-note">原参考摘要：{capacityDate(visibleReport.baseline.end_ts)}，90%→80% 记录 {capacityNumber(visibleReport.baseline.estimate_wh, 2)} Wh，平均负载 {capacityNumber(visibleReport.baseline.avg_power_w)} W。它与当前依据不兼容，未用于主指数。</p>}
+    <details className="capacity-details"><summary>计算说明 <ChevronDown size={14}/></summary>
+      <p>本阶段首次合格放电为基线。取最近三次匹配放电量的中位数与基线相比，不足三次仅作初步参考。</p>
+      <p>只比较同一设备、同一校准配置下的完整区间，平均负载偏差须在 ±{capacityNumber((visibleReport?.criteria.load_tolerance ?? .1) * 100, 0)}% 内。相对容量不代表出厂健康度（SOH）。</p>
       <div className="capacity-reset-area">
         {!resetIntent ? <><button className="capacity-reset-button" type="button" disabled={!resetReady} onClick={() => { setResetIntent({ epochId: visibleReport?.epoch?.id ?? null }); setResetMessage(''); }}><RotateCcw size={13}/>重新建立参考</button><span>更换电池或校准依据后，可设定新的参考起点。</span></>
           : <div className="capacity-reset-confirmation"><p>将当前参考归档保留，并从现在重新收集 90%→80% 的完整记录。新基线建立前，主指数显示为「—」。</p><div><button type="button" className="capacity-reset-confirm" disabled={!resetReady} onClick={() => void resetReference()}>{resetPending ? '正在保存…' : '确认重新建立'}</button><button type="button" className="capacity-reset-cancel" disabled={resetPending} onClick={() => setResetIntent(null)}>取消</button></div></div>}

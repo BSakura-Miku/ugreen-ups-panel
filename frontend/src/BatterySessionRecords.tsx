@@ -64,7 +64,7 @@ function SessionGroupCard({ group, fresh, open, toggle }: { group: SessionGroup;
       {grouped ? <div className="session-statuses"><span className="session-status incomplete">疑似同一次停电</span><span className="session-quality">{group.records.length} 个片段</span></div> : <SessionStatus record={first} fresh={fresh}/>}
     </summary>
     {open && (grouped ? <div className="session-group-detail">
-      <p>观测断档共约 {Math.round(group.gap_sec)} 秒。上方时长仅计已观测片段，各片段的电量和放电估算单独保留。</p>
+      <p>中断约 {Math.round(group.gap_sec)} 秒，未计入时长和放电量。</p>
       <div className="session-fragments">{group.records.map(record => <details className="session-fragment" key={record.id} open={expanded === record.id}>
         <summary onClick={event => { event.preventDefault(); setExpanded(value => value === record.id ? null : record.id); }}>
           <span>{stamp(record.start_ts)} · {socLabel(record.start_soc)} → {socLabel(record.end_soc)}</span>
@@ -133,18 +133,18 @@ export default function BatterySessionRecords({ days, onDaysChange }: { days: nu
   const summary = data?.summary;
   const groups = [...(data?.groups ?? []), ...older];
   return <article className={`panel battery-sessions ${groups.length ? 'has-records' : ''}`} aria-labelledby="battery-sessions-heading">
-    <div className="panel-heading"><div><h3 id="battery-sessions-heading">电池供电记录</h3><p>供电切换、时长与能量估算 · 独立时间范围</p></div></div>
+    <div className="panel-heading"><div><h3 id="battery-sessions-heading">电池供电记录</h3></div></div>
     <div className="range session-range" role="group" aria-label="电池供电记录时间范围">{ranges.map(range => <button key={range.days} type="button" title={range.title} aria-pressed={days === range.days} className={days === range.days ? 'active' : ''} onClick={() => onDaysChange(range.days)}>{range.label}</button>)}</div>
     {loading ? <p className="session-empty" role="status">正在加载电池供电记录…</p> : <>
       {error && <p className="notice" role="status">电池供电记录查询暂不可用，将自动重试。{data ? ' 以下保留最近返回的结果。' : ''}</p>}
       {data && summary && <>
         <div className="session-summary">
-          <div><span>已确认切入次数</span><strong>{summary.confirmed_starts}<small>次</small></strong><p>范围内确认观察到外部供电切入电池供电</p></div>
-          <div><span>已观测供电时长</span><strong>{durationLabel(summary.observed_duration_sec)}</strong><p>仅计范围内已观测的时段 · 时:分:秒</p></div>
-          <div><span>最近一次确认切入</span><strong className="session-latest">{finite(data.latest_confirmed_start) ? stamp(data.latest_confirmed_start) : '暂无记录'}</strong><p>按所选范围统计</p></div>
+          <div><span>切换次数</span><strong>{summary.confirmed_starts}<small>次</small></strong></div>
+          <div><span>已记录时长</span><strong>{durationLabel(summary.observed_duration_sec)}</strong></div>
+          <div><span>最近切换</span><strong className="session-latest">{finite(data.latest_confirmed_start) ? stamp(data.latest_confirmed_start) : '暂无记录'}</strong></div>
         </div>
-        <div className="session-summary-details"><span>完整 {summary.complete_count} 条</span><span>不完整片段 {summary.incomplete_count} 条</span><span>记录中 {summary.ongoing_count} 条</span></div>
-        <details className="session-scope"><summary>统计范围与记录方式</summary>
+        <div className="session-summary-details"><span>完整 {summary.complete_count} 条</span><span>不完整 {summary.incomplete_count} 条</span><span>记录中 {summary.ongoing_count} 条</span></div>
+        <details className="session-scope"><summary>统计说明</summary>
           <p>完整记录电量净下降合计 {number(summary.soc_drop_pp)} 个百分点，来自 {summary.soc_records} 条记录。切入次数只计确认观测到的供电切换。</p>
           <p>{finite(data.recording_since) ? `开始记录于 ${stamp(data.recording_since)}（本地时间）。` : '收到有效采集数据后自动开始记录。'}</p>
           <p>短暂中断前后电量保持在低位并继续下降时，相邻片段可能归入同一张卡片。统计仍以各个原始片段为准，断档时长和 Wh 不补算。</p>
@@ -152,7 +152,8 @@ export default function BatterySessionRecords({ days, onDaysChange }: { days: nu
         </details>
         {!data.capture_fresh && <p className="session-capture-note">采集暂不可用，时长、电量与能量仅截至最后一次记录。</p>}
         {groups.length ? <>
-          <p className="session-record-count">显示 {groups.length} / {data.total_groups} 组 · 共 {data.total_records} 个原始片段</p>
+          {(groups.length < data.total_groups || data.total_groups !== data.total_records) &&
+            <p className="session-record-count">显示 {groups.length} / {data.total_groups} 组 · 共 {data.total_records} 个片段</p>}
           <div className="session-cards">{groups.map(group => <SessionGroupCard group={group} key={group.id} fresh={data.capture_fresh && !error && !browsing} open={selected === group.id} toggle={() => setSelected(value => value === group.id ? null : group.id)}/>)}</div>
           <div className="session-page-controls">
             {cursor && <button type="button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? '正在加载…' : pageError ? '重试加载' : '加载更多'}</button>}
